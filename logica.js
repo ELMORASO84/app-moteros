@@ -175,6 +175,35 @@ export function revisarViaje(viaje, moto, piloto, cascos, dia = hoy()) {
   return { puntos, mal, ojo, nivel: mal ? 'mal' : ojo ? 'ojo' : 'bien' };
 }
 
+// ---------- Datos de ejemplo ----------
+// Antes se podía escribir encima del ejemplo. Si alguien lo hizo, esto separa lo suyo de lo inventado.
+export function rescatarDelEjemplo(estado) {
+  if (!estado.ejemplo) return estado;
+  const ej = estado.motos.find((m) => m.id === 'ej');
+  const intacta = ej && ej.placa === 'ABC12D' && ej.marca === 'Yamaha' && ej.linea === 'FZ 25';
+  const KM = { a: 15700, b: 11200, c: 18200, d: 11200, t1: 17820, t2: 18120, t3: 18410 };
+  const propio = (x) => KM[x.id] !== x.km;
+  const algoPropio = !ej || !intacta || estado.motos.length > 1 || ej.servicios.some(propio) || ej.tanqueadas.some(propio);
+  if (!algoPropio) return estado;
+  const r = { ...estado, ejemplo: false };
+  r.motos = estado.motos.filter((m) => m !== ej || !intacta || ej.servicios.some(propio) || ej.tanqueadas.some(propio)).map((m) => {
+    if (m !== ej) return m;
+    const creado = m.tanqueadas.find((t) => t.id === 't3')?.fecha;
+    const docs = { ...m.docs };
+    if (creado) {
+      const dia = sumarDias(creado, 2);
+      if (docs.soat === sumarDias(dia, 12)) delete docs.soat;
+      if (docs.tecno === sumarDias(dia, 205)) delete docs.tecno;
+      if (r.piloto?.licencia === sumarDias(dia, 1400)) r.piloto = {};
+    }
+    return { ...m, docs, servicios: m.servicios.filter(propio), tanqueadas: m.tanqueadas.filter(propio) };
+  });
+  r.cascos = estado.cascos.filter((c) => !(c.id === 'k' && c.marca === 'Casco' && c.codigo === 'E9 051234/P-56789'));
+  if (r.viaje?.destino === 'Villa de Leyva' && r.viaje.km === 360) r.viaje = null;
+  if (!r.motos.some((m) => m.id === r.actual)) r.actual = r.motos[0]?.id ?? null;
+  return r;
+}
+
 // ---------- Avisos ----------
 export const DIAS_AVISO = [30, 15, 7, 3, 1, 0];
 // Lista con fechas que el service worker revisa aunque la app esté cerrada.

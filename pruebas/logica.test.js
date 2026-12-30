@@ -69,3 +69,13 @@ test('la versión coincide en todos los archivos y no falta ninguno', () => {
   const lista = leer('sw.js').match(/ARCHIVOS = \[([\s\S]*?)\]/)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1));
   for (const f of lista) assert.ok(existsSync(new URL(`../${f}`, import.meta.url)), f);
 });
+test('rescata lo que se escribió encima del ejemplo', () => {
+  const ej = (x = {}) => ({ ejemplo: true, actual: 'ej', piloto: { licencia: '2030-10-29' }, cascos: [], viaje: null, motos: [{ id: 'ej', marca: 'Yamaha', linea: 'FZ 25', placa: 'ABC12D', docs: { soat: '2027-01-10', tecno: '2028-01-01' }, servicios: [{ id: 'a', km: 15700 }, { id: 'z', km: 20 }], tanqueadas: [{ id: 't3', km: 18410, fecha: '2026-12-27' }], ...x }] });
+  const r = L.rescatarDelEjemplo(ej({ placa: 'LEO11A' }));
+  assert.equal(r.ejemplo, false);
+  assert.deepEqual(r.motos[0].servicios.map((s) => s.id), ['z']);
+  assert.deepEqual(r.motos[0].docs, { tecno: '2028-01-01' });
+  assert.deepEqual(r.piloto, {});
+  const intacto = ej({ servicios: [{ id: 'a', km: 15700 }] });
+  assert.equal(L.rescatarDelEjemplo(intacto), intacto);
+});

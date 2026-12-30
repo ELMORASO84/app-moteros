@@ -1,7 +1,8 @@
 import * as L from './logica.js';
 import { dibujo } from './moto.js';
+import * as R from './respaldo.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -29,10 +30,36 @@ function normalizar(d) {
   if (!r.motos.some((m) => m.id === r.actual)) r.actual = r.motos[0]?.id ?? null;
   return r;
 }
-try { const g = localStorage.getItem(CLAVE); if (g) estado = normalizar(JSON.parse(g)); } catch { sinGuardar = true; }
+const cargar = (texto) => L.rescatarDelEjemplo(normalizar(JSON.parse(texto)));
+let crudo = null; // Lo último que esta ventana leyó o guardó.
+try {
+  crudo = localStorage.getItem(CLAVE);
+  if (crudo) estado = cargar(crudo);
+} catch {
+  sinGuardar = crudo === null;
+  if (crudo) { try { localStorage.setItem(`${CLAVE}-roto`, crudo); } catch { /* sin espacio */ } estado = vacio(); }
+}
+// Otra ventana de la app pudo guardar algo: se toma lo suyo antes de mostrar o cambiar nada.
+function alDia() {
+  let t; try { t = localStorage.getItem(CLAVE); } catch { return false; }
+  if (!t || t === crudo) return false;
+  try { estado = cargar(t); crudo = t; return true; } catch { return false; }
+}
+async function recuperarSiFalta() {
+  if (estado.motos.length) { if (!estado.ejemplo) R.guardarCopia(JSON.stringify(estado), 'Al abrir la app').catch(() => {}); return; }
+  if (crudo && !estadoRoto()) return;
+  try {
+    const t = await R.leerUltima(); const d = t && cargar(t);
+    if (d?.motos.length && !estado.motos.length) { estado = d; guardar(); decir('Recuperé tus datos de la copia automática.'); }
+  } catch { /* no hay copia */ }
+}
+const estadoRoto = () => { try { return localStorage.getItem(`${CLAVE}-roto`) === crudo; } catch { return true; } };
+const respaldar = (motivo) => (estado.ejemplo || !estado.motos.length ? Promise.resolve() : R.guardarCopia(JSON.stringify(estado), motivo).catch(() => {}));
 
 function guardar() {
-  try { localStorage.setItem(CLAVE, JSON.stringify(estado)); sinGuardar = false; } catch { sinGuardar = true; }
+  const t = JSON.stringify(estado);
+  try { localStorage.setItem(CLAVE, t); crudo = t; sinGuardar = false; } catch { sinGuardar = true; }
+  if (!estado.ejemplo) R.guardarUltima(t).catch(() => {});
   pintar();
   sincronizarAvisos();
 }
@@ -68,7 +95,7 @@ const enlace = (icono, titulo, texto, ruta) => `<li><a class="item" href="#${rut
 const VISTAS = {
   bienvenida: () => `<section class="portada"><h1>Tu moto al día, sin sorpresas</h1>${dibujo('')}</section>
     <div class="c"><h2>Empieza por tu moto</h2><p>Con el kilometraje y las fechas, la app te dice qué toca y qué se vence. Todo queda guardado en este celular.</p>
-    ${tarjetaInstalar()}<div class="bs"><button class="b" data-a="moto">Agregar mi moto</button><button class="b s" data-a="ejemplo">Ver con datos de ejemplo</button><button class="b s" data-a="importar">Recuperar una copia</button></div></div>`,
+    ${tarjetaInstalar()}<div class="bs"><button class="b" data-a="moto">Agregar mi moto</button><button class="b s" data-a="ejemplo">Ver con datos de ejemplo</button><a class="b s" href="#copia">Recuperar una copia</a></div></div>`,
 
   inicio(m) {
     const docs = L.documentos(m, estado.piloto).map((d) => ({ ...d, peso: d.nivel === 'mal' ? 1000 - d.dias : d.nivel === 'ojo' ? 500 - d.dias : d.nivel === 'nada' ? 100 : 0, a: `data-a="doc" data-id="${d.id}"` }));
@@ -138,7 +165,9 @@ const VISTAS = {
 
   instalar: () => `${cabeza('Instalar', 'Queda con su ícono y funciona sin internet.')}<div class="c">${instalada() || recienInstalada ? '<div class="caja"><p class="bien"><b>Ya está instalada</b></p><p>Ábrela desde su ícono. Si no lo ves, busca «Mi moto» entre tus aplicaciones.</p></div>' : pasosInstalar()}${moto() ? '' : '<div class="bs"><a class="b s" href="#inicio">Volver</a></div>'}</div>`,
 
-  copia: () => `${cabeza('Copia de seguridad', 'Tus datos viven solo en este celular. Si lo cambias o borras el navegador, se pierden sin una copia.')}<div class="c"><div class="bs"><button class="b" data-a="exportar">Guardar copia</button><button class="b s" data-a="importar">Recuperar copia</button></div></div>`,
+  copia: () => `${cabeza('Copia de seguridad', 'Tus datos viven solo en este celular. Si lo cambias o borras el navegador, se pierden sin una copia.')}<div class="c"><div class="bs">${moto() ? '<button class="b" data-a="exportar">Guardar copia</button>' : '<a class="b" href="#inicio">Volver</a>'}<button class="b s" data-a="importar">Recuperar copia</button></div>
+    <h2>Copias automáticas</h2><div id="copias"></div>
+    ${moto() && !estado.ejemplo ? '<div class="caja"><h3>Pasar los datos a otro navegador</h3><p>Copia este enlace y pégalo en el navegador donde instalaste la app. Lleva tus datos, así que no lo compartas.</p><button class="b s" data-a="copiar-datos">Copiar enlace con mis datos</button></div>' : ''}</div>`,
 
   versiones: () => `${cabeza('Versiones', `Tienes instalada la ${VERSION}.`)}<div class="c"><div class="bs"><button class="b" data-a="buscar-version">Buscar actualización</button></div><div id="historial"><p class="sub" style="margin-top:16px">Cargando historial…</p></div></div>`,
 };
@@ -200,15 +229,36 @@ const ENTERO = 'inputmode="numeric" min="0" step="1"';
 const formViaje = (v) => `<form data-f="viaje" style="margin-top:20px">${campo('destino', '¿A dónde vas?', 'text', v.destino, 'required maxlength="60"')}<div class="par">${campo('salida', 'Sales', 'date', v.salida || L.hoy(), 'required')}${campo('regreso', 'Regresas', 'date', v.regreso, 'required')}</div>${campo('km', 'Kilómetros, ida y vuelta', 'number', v.km, ENTERO)}<button class="b">Revisar viaje</button></form>`;
 
 let borrarPendiente = null;
+// Lo que se va escribiendo se guarda, por si se cierra el formulario o la app.
+const BORRADORES = 'mi-moto-borradores';
+const leerBorradores = () => { try { return JSON.parse(localStorage.getItem(BORRADORES)) || {}; } catch { return {}; } };
+const ponerBorradores = (b) => { try { localStorage.setItem(BORRADORES, JSON.stringify(b)); } catch { /* sin espacio */ } };
+const idBorrador = (f) => `${estado.actual || ''}|${f.dataset.f}|${f.dataset.id || ''}`;
+function anotarBorrador(f) {
+  const b = leerBorradores();
+  b[idBorrador(f)] = { t: Date.now(), v: Object.fromEntries([...f.elements].filter((x) => x.name).map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value])) };
+  ponerBorradores(b);
+}
+function quitarBorrador(clave) { const b = leerBorradores(); delete b[clave]; ponerBorradores(b); }
+function ponerBorrador(f) {
+  const b = f && leerBorradores()[idBorrador(f)];
+  if (!b || Date.now() - b.t > 864e5) return;
+  for (const x of f.elements) if (x.name in b.v) { if (x.type === 'checkbox') x.checked = b.v[x.name]; else x.value = b.v[x.name]; }
+  f.insertAdjacentHTML('afterbegin', '<p class="sub">Aquí está lo que estabas escribiendo. Toca Guardar para terminar.</p>');
+}
+
 function abrir(titulo, cuerpo, borrar) {
+  if (estado.ejemplo && cuerpo.includes('<form')) { titulo = 'Estás en el ejemplo'; cuerpo = '<p>Esto es solo una muestra. Para guardar tus datos, empieza con tu moto.</p><div class="bs"><button class="b" data-a="borrar-ejemplo">Empezar con mi moto</button></div>'; borrar = null; }
   borrarPendiente = borrar || null;
   const h = $('#hoja');
   h.innerHTML = `<div class="fila"><h2 id="hoja-titulo">${titulo}</h2><button class="x" data-a="cerrar" aria-label="Cerrar">×</button></div>${cuerpo}${borrar ? '<div class="bs"><button class="b p" data-a="borrar">Eliminar</button></div>' : ''}`;
   if (!h.open) h.showModal();
+  ponerBorrador($('form', h));
 }
 const cerrar = () => $('#hoja').open && $('#hoja').close();
 let temporizador;
-function decir(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('v'); clearTimeout(temporizador); temporizador = setTimeout(() => a.classList.remove('v'), 3500); }
+const avisoEl = $('#aviso'); // Se mueve a la hoja abierta para que no quede tapado.
+function decir(t) { const a = avisoEl; ($('#hoja').open ? $('#hoja') : document.body).append(a); a.textContent = t; a.classList.add('v'); clearTimeout(temporizador); temporizador = setTimeout(() => a.classList.remove('v'), 3500); }
 
 function hojaMoto(m) {
   abrir(m ? 'Editar moto' : 'Tu moto', `<form data-f="moto" data-id="${e(m?.id || '')}"><div class="par">${campo('marca', 'Marca', 'text', m?.marca, 'required maxlength="24" placeholder="Yamaha"')}${campo('linea', 'Línea', 'text', m?.linea, 'maxlength="24" placeholder="FZ 25"')}</div>
@@ -303,7 +353,7 @@ const FORMULARIOS = {
 
 // ---------- Acciones ----------
 const ACCIONES = {
-  cerrar,
+  cerrar() { const f = $('#hoja form'); if (f?.dataset.f) quitarBorrador(idBorrador(f)); cerrar(); },
   moto: (id) => hojaMoto(id === '1' ? moto() : estado.motos.find((m) => m.id === id)),
   km: () => abrir('Kilometraje', `<form data-f="km">${campo('km', '¿Cuánto marca el tablero?', 'number', moto().km, `${ENTERO} required`)}${casilla('corregir', 'Estoy corrigiendo un error', false)}<button class="b">Guardar</button></form>`),
   servicio: (id) => hojaServicio(id),
@@ -318,12 +368,12 @@ const ACCIONES = {
   borrar() {
     const b = $('#hoja [data-a=borrar]');
     if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = 'Toca otra vez para eliminar'; return; }
-    borrarPendiente?.(); cerrar(); guardar(); decir('Eliminado');
+    respaldar('Antes de eliminar'); borrarPendiente?.(); cerrar(); guardar(); decir('Eliminado');
   },
   async 'copiar-placa'() { try { await navigator.clipboard.writeText(moto().placa); decir('Placa copiada'); } catch { decir(`Tu placa es ${moto().placa}`); } },
   simit() { moto().simit = L.hoy(); setTimeout(guardar, 300); },
   ejemplo() { estado = ejemplo(); location.hash = 'inicio'; guardar(); },
-  'borrar-ejemplo'() { estado = vacio(); guardar(); hojaMoto(); },
+  'borrar-ejemplo'() { cerrar(); estado = vacio(); guardar(); hojaMoto(); },
   exportar() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(estado, null, 1)], { type: 'application/json' }));
@@ -332,9 +382,17 @@ const ACCIONES = {
   importar() {
     const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
     i.onchange = async () => {
-      try { const d = normalizar(JSON.parse(await i.files[0].text())); abrir('Recuperar copia', `<p>La copia tiene ${d.motos.length} ${d.motos.length === 1 ? 'moto' : 'motos'}. Reemplaza lo que hay ahora en la app.</p><div class="bs"><button class="b" id="si-importar">Reemplazar</button></div>`); $('#si-importar').onclick = () => { estado = d; cerrar(); guardar(); decir('Copia recuperada'); }; } catch { decir('Ese archivo no es una copia de esta app.'); }
+      try { const d = normalizar(JSON.parse(await i.files[0].text())); abrir('Recuperar copia', `<p>La copia tiene ${d.motos.length} ${d.motos.length === 1 ? 'moto' : 'motos'}. Reemplaza lo que hay ahora en la app.</p><div class="bs"><button class="b" id="si-importar">Reemplazar</button></div>`); $('#si-importar').onclick = async () => { await respaldar('Antes de recuperar otra copia'); estado = d; cerrar(); guardar(); decir('Copia recuperada'); }; } catch { decir('Ese archivo no es una copia de esta app.'); }
     };
     i.click();
+  },
+  async 'usar-copia'(id) {
+    const c = (await R.leerCopias()).find((x) => x.id === Number(id)); if (!c) return;
+    await respaldar('Antes de recuperar otra copia'); estado = cargar(c.texto); guardar(); decir('Copia recuperada');
+  },
+  async 'copiar-datos'() {
+    const enlaceDatos = `${enlaceApp()}#datos=${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(estado)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+    try { await navigator.clipboard.writeText(enlaceDatos); decir('Copiado. Pégalo en la barra de Chrome.'); } catch { abrir('Copia este enlace', `<textarea readonly rows="6">${e(enlaceDatos)}</textarea>`); }
   },
   async 'activar-avisos'() {
     const p = await Notification.requestPermission();
@@ -376,13 +434,29 @@ let rutaPintada;
 function pintar() {
   const m = moto();
   const pedida = location.hash.slice(1);
-  const ruta = !m ? (pedida === 'instalar' ? 'instalar' : 'bienvenida') : Object.hasOwn(VISTAS, pedida) && pedida !== 'bienvenida' ? pedida : 'inicio';
+  const ruta = !m ? (['instalar', 'copia'].includes(pedida) ? pedida : 'bienvenida') : Object.hasOwn(VISTAS, pedida) && pedida !== 'bienvenida' ? pedida : 'inicio';
   $('#vista').innerHTML = VISTAS[ruta](m);
   $('#menu').hidden = !m;
   const activa = MENU.some(([k]) => k === ruta) ? ruta : 'mas';
   $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" ${k === activa ? 'aria-current="page"' : ''}>${ic(k)}${t}</a>`).join('');
   if (rutaPintada !== ruta) { scrollTo(0, 0); rutaPintada = ruta; }
   if (ruta === 'versiones') pintarHistorial();
+  if (ruta === 'copia') pintarCopias();
+  ponerBorrador($('#vista form'));
+}
+async function pintarCopias() {
+  let l = []; try { l = await R.leerCopias(); } catch { /* no disponible */ }
+  if (!$('#copias')) return;
+  $('#copias').innerHTML = l.length ? `<ul class="lista">${l.map((c) => { let m = []; try { m = JSON.parse(c.texto).motos; } catch { /* dañada */ } return `<li><button class="item" data-a="usar-copia" data-id="${c.id}">${ic('copia')}<span><strong>${e(new Date(c.cuando).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</strong><small>${e(m.map((x) => x.placa || x.marca).join(', '))}. ${e(c.motivo)}</small></span><span>Recuperar</span></button></li>`; }).join('')}</ul>` : '<p class="sub">Todavía no hay. Se crea una cada vez que abres la app con datos nuevos y antes de eliminar algo.</p>';
+}
+function recibirDatos() {
+  if (!location.hash.startsWith('#datos=')) return;
+  const t = location.hash.slice(7); history.replaceState(null, '', '#inicio');
+  try {
+    const d = normalizar(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)))));
+    abrir('Traer mis datos', `<p>El enlace trae: ${e(d.motos.map((m) => m.placa || m.marca).join(', '))}.${estado.motos.length && !estado.ejemplo ? ' Reemplaza lo que hay ahora en la app.' : ''}</p><div class="bs"><button class="b" id="si-traer">Traer mis datos</button></div>`);
+    $('#si-traer').onclick = async () => { await respaldar('Antes de traer datos'); estado = d; cerrar(); guardar(); decir('Tus datos ya están aquí'); };
+  } catch { decir('El enlace llegó incompleto. Cópialo otra vez.'); }
 }
 async function pintarHistorial() {
   let html;
@@ -394,23 +468,27 @@ async function pintarHistorial() {
 }
 
 document.addEventListener('click', (ev) => {
-  if (ev.target === $('#hoja')) return cerrar();
+  if (ev.target === $('#hoja')) { if (!$('#hoja form')) cerrar(); return; }
   const b = ev.target.closest('[data-a]');
   if (b) ACCIONES[b.dataset.a]?.(b.dataset.id);
 });
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();
   const f = ev.target;
+  if (estado.ejemplo) return abrir('', '<form>');
+  const claveBorrador = idBorrador(f);
   const r = FORMULARIOS[f.dataset.f](Object.fromEntries(new FormData(f)), f.dataset.id);
-  if (r) { cerrar(); guardar(); decir(r); }
+  if (r) { quitarBorrador(claveBorrador); cerrar(); guardar(); decir(r); }
 });
+document.addEventListener('input', (ev) => { const f = ev.target.form; if (f?.dataset.f) anotarBorrador(f); });
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.id === 'cambiar') { estado.actual = t.value; guardar(); }
   if (t.dataset.equipo) { (estado.viaje.listo ||= {})[t.dataset.equipo] = t.checked; guardar(); $(`#${t.id}`)?.focus(); }
   if (t.id === 'tipo') { const x = L.mantenimiento(moto()).find((s) => s.id === t.value).regla; $('#cadaKm').value = x.km; $('#cadaMeses').value = x.meses; }
 });
-addEventListener('hashchange', () => { cerrar(); pintar(); });
+addEventListener('hashchange', () => { cerrar(); recibirDatos(); pintar(); });
+addEventListener('storage', (ev) => { if (ev.key === CLAVE && alDia()) { cerrar(); pintar(); } });
 
 // ---------- Instalación, avisos y versiones ----------
 let registro = null, actualizando = false;
@@ -438,6 +516,8 @@ async function sincronizarAvisos() {
 }
 async function iniciar() {
   pintar();
+  recibirDatos();
+  await recuperarSiFalta();
   if (!('serviceWorker' in navigator)) return;
   try {
     registro = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
@@ -447,7 +527,7 @@ async function iniciar() {
       nuevo?.addEventListener('statechange', () => { if (nuevo.state === 'installed' && navigator.serviceWorker.controller) mostrarNueva(); });
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) location.reload(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { registro.update().catch(() => {}); sincronizarAvisos(); repintarLibre(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { alDia(); registro.update().catch(() => {}); sincronizarAvisos(); repintarLibre(); } });
     sincronizarAvisos();
   } catch { /* La app funciona igual, solo que sin modo sin conexión. */ }
 }
