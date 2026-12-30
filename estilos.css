@@ -52,6 +52,7 @@ button.item,a.item{cursor:pointer}
 .bs{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.bs .b{flex:1 1 150px}
 .placa{display:inline-block;background:var(--placa);color:#11152b;border:2px solid #11152b;border-radius:7px;padding:2px 12px;font:700 28px/1.2 "Barlow Condensed",sans-serif;letter-spacing:.06em}
 .num{font:700 34px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.num.largo{font-size:30px;overflow-wrap:anywhere;user-select:all}
 .dosn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 
 form{display:grid;gap:14px}

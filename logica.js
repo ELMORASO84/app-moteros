@@ -189,7 +189,7 @@ export function rescatarDelEjemplo(estado) {
   r.motos = estado.motos.filter((m) => m !== ej || !intacta || ej.servicios.some(propio) || ej.tanqueadas.some(propio)).map((m) => {
     if (m !== ej) return m;
     const creado = m.tanqueadas.find((t) => t.id === 't3')?.fecha;
-    const docs = { ...m.docs };
+    const docs = Object.fromEntries(Object.entries(m.docs).filter(([, v]) => !/^EJEMPLO-|^Aseguradora$/.test(v)));
     if (creado) {
       const dia = sumarDias(creado, 2);
       if (docs.soat === sumarDias(dia, 12)) delete docs.soat;

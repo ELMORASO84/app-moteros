@@ -8,6 +8,7 @@ App para motociclistas en Colombia. Se instala en el celular desde Chrome y func
 
 - Mantenimientos por kilómetros y por tiempo: aceite, pastillas, cadena, llantas y más.
 - Vencimientos de SOAT, tecnomecánica, licencia e impuesto, con avisos.
+- Números de licencia, SOAT y tecnomecánica a la mano en un retén.
 - Revisión de papeles, moto y casco antes de un viaje.
 - Revisión de la etiqueta del casco y acceso al registro de la SIC.
 - Accesos a SIMIT y RUNT.

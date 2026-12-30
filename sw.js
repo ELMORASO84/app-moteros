@@ -1,6 +1,6 @@
 // Guarda la app para usarla sin internet, avisa de vencimientos e instala versiones nuevas.
 // Al publicar: sube VERSION aquí y en version.json (las pruebas revisan que coincidan).
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const CACHE = `app-${VERSION}`;
 const DATOS = 'moto-datos'; // No se borra al actualizar.
 const DIAS_AVISO = [30, 15, 7, 3, 1, 0];

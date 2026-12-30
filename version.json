@@ -1,6 +1,14 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "historial": [
+    {
+      "version": "1.3.0",
+      "fecha": "2026-12-29",
+      "cambios": [
+        "Número de licencia, de póliza del SOAT y de certificado de tecnomecánica",
+        "Pantalla para mostrar tus papeles en un retén"
+      ]
+    },
     {
       "version": "1.2.0",
       "fecha": "2026-12-29",

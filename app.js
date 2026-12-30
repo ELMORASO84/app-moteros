@@ -2,7 +2,7 @@ import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -109,7 +109,7 @@ const VISTAS = {
       <div class="c">${sinGuardar ? '<p class="caja mal">Este navegador no deja guardar los datos aquí. Lo que escribas se pierde al cerrar.</p>' : ''}${estado.ejemplo ? '<div class="caja"><p>Estás viendo datos de ejemplo.</p><button class="b" data-a="borrar-ejemplo">Empezar con mi moto</button></div>' : ''}
       ${tarjetaInstalar()}<h2>${urgentes.length ? 'Atiende primero' : 'Nada urgente por ahora'}</h2>${urgentes.length ? `<ul class="lista">${urgentes.map(f).join('')}</ul>` : '<p class="sub">Actualiza el kilometraje cada semana para que los cálculos sean buenos.</p>'}
       ${resto.length ? `<h2>Después</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
-      <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button></div>${tarjetaAvisos()}</div>`;
+      <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button><a class="b s" href="#reten">Mostrar papeles en un retén</a></div>${tarjetaAvisos()}</div>`;
   },
 
   taller(m) {
@@ -119,10 +119,19 @@ const VISTAS = {
   },
 
   papeles(m) {
-    return `${cabeza('Papeles', 'Escribe cuándo vence cada uno y la app hace la cuenta.')}<div class="c"><ul class="lista">${L.documentos(m, estado.piloto).map((d) => fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`)).join('')}</ul>
+    return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${L.documentos(m, estado.piloto).map((d) => fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`)).join('')}</ul>
       ${tarjetaAvisos()}
       <div class="caja"><h3>¿No sabes las fechas?</h3><p>En el RUNT, busca «Consulta de vehículos por placa». Pide la placa y el documento del propietario.</p><a class="b s" href="${ENLACES.runt}" target="_blank" rel="noopener">Abrir RUNT</a></div>
       <div class="caja"><h3>Impuesto vehicular</h3><p>${L.pagaImpuesto(m) === false ? `Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan este impuesto. Algunas ciudades cobran aparte la semaforización.` : L.pagaImpuesto(m) ? `Tu moto tiene ${n(m.cc)} c.c., así que sí paga cada año.` : 'Para motos eléctricas la regla es distinta. Confírmala con tu Secretaría de Hacienda.'}</p>${L.pagaImpuesto(m) ? '<button class="b s" data-a="impuesto">Calcular cuánto pago</button>' : ''}</div></div>`;
+  },
+
+  reten(m) {
+    const docs = L.documentos(m, estado.piloto).filter((d) => d.id !== 'impuesto');
+    const dato = (d, k) => (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}${k}`];
+    const nombres = { soat: 'Póliza', tecno: 'Certificado', licencia: 'Número' };
+    return `${cabeza('Mis papeles')}<div class="c"><div class="caja"><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span><span>${e(m.marca)} ${e(m.linea)}</span></div></div>
+      ${docs.map((d) => `<div class="caja"><div class="fila"><h3>${d.nombre}</h3>${ic(d.nivel, d.nivel)}</div>${dato(d, 'Numero') ? `<div><small>${nombres[d.id]}</small><div class="num largo">${e(dato(d, 'Numero'))}</div></div>` : ''}${dato(d, 'Otro') ? `<p>${d.id === 'licencia' ? 'Categoría ' : ''}${e(dato(d, 'Otro'))}</p>` : ''}<p class="${d.nivel}"><b>${d.fecha ? `${d.texto}, ${fecha(d.fecha)}` : 'Falta la fecha de vencimiento'}</b></p><div class="bs">${dato(d, 'Numero') ? `<button class="b s" data-a="copiar-numero" data-id="${d.id}">Copiar número</button>` : ''}<button class="b s" data-a="doc" data-id="${d.id}">${dato(d, 'Numero') ? 'Editar' : 'Ingresar número'}</button></div></div>`).join('')}
+      <div class="caja"><h3>Esto es una ayuda, no el documento</h3><p>Para que valga en el celular, el agente debe verlo en el RUNT en línea. Para el SOAT también sirve el PDF original de la aseguradora. Una foto o un número anotado no bastan.</p><a class="b" href="${ENLACES.runt}" target="_blank" rel="noopener">Abrir RUNT</a><small>En carretera puede no haber señal: lleva los documentos físicos.</small></div></div>`;
   },
 
   viaje(m) {
@@ -280,12 +289,13 @@ function hojaDoc(id) {
     if (L.pagaImpuesto(m) === false) return abrir('Impuesto vehicular', `<p>Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan impuesto vehicular.</p>`);
     return abrir('Impuesto vehicular', `<form data-f="doc" data-id="impuesto">${campo('fecha', `Fecha límite en ${ano}`, 'date', m.docs.impuesto, '', 'La publica la Secretaría de Hacienda del departamento donde está matriculada.')}${casilla('pagado', `Ya pagué el de ${ano}`, String(m.docs.impuestoPagado) === ano)}<button class="b">Guardar</button></form>`);
   }
-  const [nombre, valor, ayuda] = {
-    soat: ['SOAT', m.docs.soat, 'Está en la póliza. Dura un año.'],
-    tecno: ['Tecnomecánica', m.docs.tecno, 'Las motos la hacen por primera vez a los 2 años de la matrícula y luego cada año. Si aún no la has hecho, deja la fecha vacía.'],
-    licencia: ['Licencia de conducción', estado.piloto.licencia, 'Está en la licencia, en la categoría A1 o A2.'],
+  const p = estado.piloto;
+  const [nombre, valor, ayuda, etNumero, numero, etOtro, otro, ayudaNumero] = {
+    soat: ['SOAT', m.docs.soat, 'Está en la póliza. Dura un año.', 'Número de póliza', m.docs.soatNumero, 'Aseguradora', m.docs.soatOtro, 'Está en la póliza que te mandó la aseguradora.'],
+    tecno: ['Tecnomecánica', m.docs.tecno, 'Las motos la hacen por primera vez a los 2 años de la matrícula y luego cada año. Si aún no la has hecho, deja la fecha vacía.', 'Número del certificado', m.docs.tecnoNumero, 'Centro de diagnóstico', m.docs.tecnoOtro, 'Está en el certificado que te dio el centro de diagnóstico.'],
+    licencia: ['Licencia de conducción', estado.piloto.licencia, 'Está en la licencia, en la categoría A1 o A2.', 'Número de licencia', p.licenciaNumero, 'Categoría', p.licenciaOtro, 'Está en el frente de la licencia.'],
   }[id];
-  abrir(nombre, `<form data-f="doc" data-id="${id}">${campo('fecha', 'Fecha de vencimiento', 'date', valor, '', ayuda)}<button class="b">Guardar</button></form>`);
+  abrir(nombre, `<form data-f="doc" data-id="${id}">${campo('numero', etNumero, 'text', numero, 'maxlength="40" autocomplete="off" autocapitalize="characters"', ayudaNumero)}${campo('otro', etOtro, 'text', otro, 'maxlength="40"')}${campo('fecha', 'Fecha de vencimiento', 'date', valor, '', ayuda)}<button class="b">Guardar</button></form>`);
 }
 function hojaCasco(c) {
   abrir(c ? 'Editar casco' : 'Tu casco', `<form data-f="casco" data-id="${e(c?.id || '')}"><div class="par">${campo('marca', 'Marca', 'text', c?.marca, 'required maxlength="24"')}${campo('referencia', 'Referencia', 'text', c?.referencia, 'maxlength="30"')}</div>
@@ -329,10 +339,11 @@ const FORMULARIOS = {
     guardarIntervalo(m, d); subirKm(m, Number(d.km), d.fecha); return 'Mantenimiento guardado';
   },
   doc(d, id) {
-    if (id === 'licencia') estado.piloto.licencia = d.fecha;
-    else moto().docs[id] = d.fecha;
+    const destino = id === 'licencia' ? estado.piloto : moto().docs;
+    destino[id] = d.fecha;
+    if (id !== 'impuesto') { destino[`${id}Numero`] = d.numero.trim(); destino[`${id}Otro`] = d.otro.trim(); }
     if (id === 'impuesto') moto().docs.impuestoPagado = d.pagado ? L.hoy().slice(0, 4) : '';
-    return 'Fecha guardada';
+    return 'Datos guardados';
   },
   casco(d, id) {
     poner(estado.cascos, id, { marca: d.marca.trim(), referencia: d.referencia.trim(), norma: d.norma, codigo: d.codigo.trim(), fabricacion: d.fabricacion, golpe: !!d.golpe, etiqueta: Object.fromEntries(L.ETIQUETA.map(([k]) => [k, !!d[`et_${k}`]])) });
@@ -371,6 +382,7 @@ const ACCIONES = {
     respaldar('Antes de eliminar'); borrarPendiente?.(); cerrar(); guardar(); decir('Eliminado');
   },
   async 'copiar-placa'() { try { await navigator.clipboard.writeText(moto().placa); decir('Placa copiada'); } catch { decir(`Tu placa es ${moto().placa}`); } },
+  async 'copiar-numero'(id) { const t = (id === 'licencia' ? estado.piloto : moto().docs)[`${id}Numero`]; try { await navigator.clipboard.writeText(t); decir('Número copiado'); } catch { decir(t); } },
   simit() { moto().simit = L.hoy(); setTimeout(guardar, 300); },
   ejemplo() { estado = ejemplo(); location.hash = 'inicio'; guardar(); },
   'borrar-ejemplo'() { cerrar(); estado = vacio(); guardar(); hojaMoto(); },
@@ -421,7 +433,7 @@ const ACCIONES = {
 
 function ejemplo() {
   const h = L.hoy(); const d = (x) => L.sumarDias(h, x);
-  return normalizar({ ...vacio(), ejemplo: true, actual: 'ej', piloto: { licencia: d(1400) }, motos: [{ id: 'ej', marca: 'Yamaha', linea: 'FZ 25', placa: 'ABC12D', cc: 249, matricula: d(-900), km: 18450, kmFecha: h, docs: { soat: d(12), tecno: d(205) }, intervalos: {},
+  return normalizar({ ...vacio(), ejemplo: true, actual: 'ej', piloto: { licencia: d(1400), licenciaNumero: 'EJEMPLO-003', licenciaOtro: 'A2' }, motos: [{ id: 'ej', marca: 'Yamaha', linea: 'FZ 25', placa: 'ABC12D', cc: 249, matricula: d(-900), km: 18450, kmFecha: h, docs: { soat: d(12), soatNumero: 'EJEMPLO-001', soatOtro: 'Aseguradora', tecno: d(205), tecnoNumero: 'EJEMPLO-002' }, intervalos: {},
     servicios: [{ id: 'a', tipo: 'aceite', fecha: d(-70), km: 15700, costo: 62000, taller: 'Taller del barrio', nota: '20W-50' }, { id: 'b', tipo: 'pastillas_del', fecha: d(-240), km: 11200, costo: 48000 }, { id: 'c', tipo: 'cadena', fecha: d(-9), km: 18200, costo: 0 }, { id: 'd', tipo: 'llanta_tras', fecha: d(-240), km: 11200, costo: 285000 }],
     tanqueadas: [{ id: 't1', fecha: d(-20), km: 17820, galones: 2.8, valor: 45000 }, { id: 't2', fecha: d(-11), km: 18120, galones: 2.9, valor: 46500 }, { id: 't3', fecha: d(-2), km: 18410, galones: 2.7, valor: 43500 }] }],
     cascos: [{ id: 'k', marca: 'Casco', referencia: 'integral', norma: 'ece', codigo: 'E9 051234/P-56789', fabricacion: d(-700), etiqueta: { norma: true, fabricante: true, pais: true, talla: true, lote: true } }],
@@ -437,7 +449,7 @@ function pintar() {
   const ruta = !m ? (['instalar', 'copia'].includes(pedida) ? pedida : 'bienvenida') : Object.hasOwn(VISTAS, pedida) && pedida !== 'bienvenida' ? pedida : 'inicio';
   $('#vista').innerHTML = VISTAS[ruta](m);
   $('#menu').hidden = !m;
-  const activa = MENU.some(([k]) => k === ruta) ? ruta : 'mas';
+  const activa = MENU.some(([k]) => k === ruta) ? ruta : ruta === 'reten' ? 'papeles' : 'mas';
   $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" ${k === activa ? 'aria-current="page"' : ''}>${ic(k)}${t}</a>`).join('');
   if (rutaPintada !== ruta) { scrollTo(0, 0); rutaPintada = ruta; }
   if (ruta === 'versiones') pintarHistorial();
