@@ -2,7 +2,7 @@ import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -13,7 +13,8 @@ const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice
 
 const ENLACES = {
   simit: 'https://www.fcm.org.co/simit/',
-  runt: 'https://www.runt.gov.co/',
+  runt: 'https://portalpublico.runt.gov.co/#/consulta-vehiculo/consulta/consulta-ciudadana',
+  runtInicio: 'https://www.runt.gov.co/',
   sic: 'https://sicerco.sic.gov.co/sicerco/index.xhtml?faces-redirect=true',
 };
 const EQUIPAJE = ['Cédula, licencia y tarjeta de propiedad', 'Impermeable', 'Guantes y chaqueta', 'Herramienta básica', 'Kit de despinche', 'Presión de llantas', 'Luces, direccionales y pito', 'Cargador o batería externa', 'Botiquín y agua', 'Alguien sabe mi ruta'];
@@ -121,7 +122,7 @@ const VISTAS = {
   papeles(m) {
     return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${L.documentos(m, estado.piloto).map((d) => fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`)).join('')}</ul>
       ${tarjetaAvisos()}
-      <div class="caja"><h3>¿No sabes las fechas?</h3><p>En el RUNT, busca «Consulta de vehículos por placa». Pide la placa y el documento del propietario.</p><a class="b s" href="${ENLACES.runt}" target="_blank" rel="noopener">Abrir RUNT</a></div>
+      <div class="caja"><h3>¿No sabes las fechas?</h3><p>Consulta tu moto en el RUNT. Pide la placa y el documento del propietario.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b s" href="${ENLACES.runt}" target="_blank" rel="noopener">Consultar mi moto en RUNT</a></div>
       <div class="caja"><h3>Impuesto vehicular</h3><p>${L.pagaImpuesto(m) === false ? `Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan este impuesto. Algunas ciudades cobran aparte la semaforización.` : L.pagaImpuesto(m) ? `Tu moto tiene ${n(m.cc)} c.c., así que sí paga cada año.` : 'Para motos eléctricas la regla es distinta. Confírmala con tu Secretaría de Hacienda.'}</p>${L.pagaImpuesto(m) ? '<button class="b s" data-a="impuesto">Calcular cuánto pago</button>' : ''}</div></div>`;
   },
 
@@ -131,7 +132,7 @@ const VISTAS = {
     const nombres = { soat: 'Póliza', tecno: 'Certificado', licencia: 'Número' };
     return `${cabeza('Mis papeles')}<div class="c"><div class="caja"><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span><span>${e(m.marca)} ${e(m.linea)}</span></div></div>
       ${docs.map((d) => `<div class="caja"><div class="fila"><h3>${d.nombre}</h3>${ic(d.nivel, d.nivel)}</div>${dato(d, 'Numero') ? `<div><small>${nombres[d.id]}</small><div class="num largo">${e(dato(d, 'Numero'))}</div></div>` : ''}${dato(d, 'Otro') ? `<p>${d.id === 'licencia' ? 'Categoría ' : ''}${e(dato(d, 'Otro'))}</p>` : ''}<p class="${d.nivel}"><b>${d.fecha ? `${d.texto}, ${fecha(d.fecha)}` : 'Falta la fecha de vencimiento'}</b></p><div class="bs">${dato(d, 'Numero') ? `<button class="b s" data-a="copiar-numero" data-id="${d.id}">Copiar número</button>` : ''}<button class="b s" data-a="doc" data-id="${d.id}">${dato(d, 'Numero') ? 'Editar' : 'Ingresar número'}</button></div></div>`).join('')}
-      <div class="caja"><h3>Esto es una ayuda, no el documento</h3><p>Para que valga en el celular, el agente debe verlo en el RUNT en línea. Para el SOAT también sirve el PDF original de la aseguradora. Una foto o un número anotado no bastan.</p><a class="b" href="${ENLACES.runt}" target="_blank" rel="noopener">Abrir RUNT</a><small>En carretera puede no haber señal: lleva los documentos físicos.</small></div></div>`;
+      <div class="caja"><h3>Esto es una ayuda, no el documento</h3><p>Para que valga en el celular, el agente debe verlo en el RUNT en línea. Para el SOAT también sirve el PDF original de la aseguradora. Una foto o un número anotado no bastan.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b" href="${ENLACES.runt}" target="_blank" rel="noopener">Consultar mi moto en RUNT</a><a class="b s" href="${ENLACES.runtInicio}" target="_blank" rel="noopener">Licencia: página principal del RUNT</a><small>En carretera puede no haber señal: lleva los documentos físicos.</small></div></div>`;
   },
 
   viaje(m) {
