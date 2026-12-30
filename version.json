@@ -1,6 +1,14 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "historial": [
+    {
+      "version": "1.5.0",
+      "fecha": "2026-12-29",
+      "cambios": [
+        "Impuesto: escoges tu moto y la app busca el avalúo en la tabla oficial",
+        "Enlace a la consulta oficial de avalúos del Ministerio de Transporte"
+      ]
+    },
     {
       "version": "1.4.0",
       "fecha": "2026-12-29",

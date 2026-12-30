@@ -2,7 +2,7 @@ import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -15,6 +15,7 @@ const ENLACES = {
   simit: 'https://www.fcm.org.co/simit/',
   runt: 'https://portalpublico.runt.gov.co/#/consulta-vehiculo/consulta/consulta-ciudadana',
   runtInicio: 'https://www.runt.gov.co/',
+  sibga: 'https://web.mintransporte.gov.co/sibga/',
   sic: 'https://sicerco.sic.gov.co/sicerco/index.xhtml?faces-redirect=true',
 };
 const EQUIPAJE = ['Cédula, licencia y tarjeta de propiedad', 'Impermeable', 'Guantes y chaqueta', 'Herramienta básica', 'Kit de despinche', 'Presión de llantas', 'Luces, direccionales y pito', 'Cargador o batería externa', 'Botiquín y agua', 'Alguien sabe mi ruta'];
@@ -95,6 +96,7 @@ const enlace = (icono, titulo, texto, ruta) => `<li><a class="item" href="#${rut
 // Las usan Inicio y Papeles.
 const filasPapeles = (m) => L.documentos(m, estado.piloto).map((d) => {
   const num = (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}Numero`];
+  if (d.id === 'impuesto' && d.nivel !== 'bien' && m.avaluo) d.nota = `Cálculo: unos ${pesos(L.calcularImpuesto(m.avaluo))}. ${d.nota}`;
   const abajo = [d.id === 'impuesto' ? '' : num ? `N.º ${num}` : 'Falta el número', d.nota].filter(Boolean).join('. ');
   const derecha = d.fecha ? fecha(d.fecha) : d.nivel !== 'bien' ? 'Ingresar' : '';
   return fila(d.nivel, d.nombre, d.texto, derecha, `data-a="doc" data-id="${d.id}"`, abajo ? `<small class="abajo">${e(abajo)}</small>` : '');
@@ -282,7 +284,7 @@ function decir(t) { const a = avisoEl; ($('#hoja').open ? $('#hoja') : document.
 
 // La app instalada abre los enlaces en una ventana propia y Android no deja que la página lo cambie.
 // Por eso se explica cómo pasar a Chrome antes de abrirlos.
-const SITIOS = { runt: 'RUNT', runtInicio: 'RUNT', sic: 'registro de la SIC', simit: 'SIMIT' };
+const SITIOS = { sibga: 'consulta del Ministerio', runt: 'RUNT', runtInicio: 'RUNT', sic: 'registro de la SIC', simit: 'SIMIT' };
 function hojaSalir(k) {
   const placa = ['runt', 'simit'].includes(k) && moto()?.placa;
   abrir(`Abrir ${SITIOS[k]}`, `${placa ? `<div class="fila"><span class="placa">${e(placa)}</span><button class="b s" data-a="copiar-placa">Copiar placa</button></div>` : ''}<p>Se abre en una ventana dentro de la app. Si no te deja llenar los datos, pásala a Chrome:</p><ol class="v"><li>Toca <b>Abrir</b>.</li><li>Toca los tres puntos ⋮, arriba a la derecha.</li><li>Toca <b>Abrir en Chrome</b>.</li></ol><p>También puedes copiar el enlace y pegarlo en Chrome.</p>
@@ -306,7 +308,7 @@ function hojaDoc(id) {
   const m = moto(); const ano = L.hoy().slice(0, 4);
   if (id === 'impuesto') {
     if (L.pagaImpuesto(m) === false) return abrir('Impuesto vehicular', `<p>Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan impuesto vehicular.</p>`);
-    return abrir('Impuesto vehicular', `<form data-f="doc" data-id="impuesto">${campo('fecha', `Fecha límite en ${ano}`, 'date', m.docs.impuesto, '', 'La publica la Secretaría de Hacienda del departamento donde está matriculada.')}${casilla('pagado', `Ya pagué el de ${ano}`, String(m.docs.impuestoPagado) === ano)}<button class="b">Guardar</button></form>`);
+    return abrir('Impuesto vehicular', `<form data-f="doc" data-id="impuesto">${campo('fecha', `Fecha límite en ${ano}`, 'date', m.docs.impuesto, '', 'La publica la Secretaría de Hacienda del departamento donde está matriculada.')}${casilla('pagado', `Ya pagué el de ${ano}`, String(m.docs.impuestoPagado) === ano)}<button class="b">Guardar</button></form><div class="bs"><button class="b s" data-a="impuesto">Calcular cuánto pago</button></div>`);
   }
   const p = estado.piloto;
   const [nombre, valor, ayuda, etNumero, numero, etOtro, otro, ayudaNumero] = {
@@ -328,9 +330,41 @@ function hojaTanqueo(t) {
   abrir(t ? 'Editar tanqueo' : 'Anotar tanqueo', `<form data-f="tanqueo" data-id="${e(t?.id || '')}"><div class="par">${campo('fecha', 'Fecha', 'date', t?.fecha || L.hoy(), `required max="${L.hoy()}"`)}${campo('km', 'Kilometraje', 'number', t?.km ?? m.km, `${ENTERO} required`)}</div><div class="par">${campo('galones', 'Galones', 'number', t?.galones, 'required inputmode="decimal" min="0.01" step="any"')}${campo('valor', 'Valor pagado', 'number', t?.valor, `${ENTERO} required`)}</div><button class="b">Guardar</button></form>`,
   t && (() => { m.tanqueadas = m.tanqueadas.filter((x) => x !== t); }));
 }
-function hojaImpuesto() {
+let tablaAvaluos = null;
+async function cargarAvaluos() {
+  if (!tablaAvaluos) { const r = await fetch('avaluos-2026.json'); if (!r.ok) throw new Error(r.status); tablaAvaluos = await r.json(); }
+  return tablaAvaluos;
+}
+async function hojaImpuesto() {
   const m = moto();
-  abrir('Calcular impuesto', `<form data-f="impuesto">${campo('avaluo', 'Avalúo de la moto este año', 'number', m.avaluo, `${ENTERO} required`, 'Lo publica el Ministerio de Transporte cada año. En una moto nueva es el valor de la factura.')}<button class="b">Calcular</button></form><div id="res"></div>`);
+  if (L.pagaImpuesto(m) === false) return hojaDoc('impuesto');
+  abrir('Cuánto pago de impuesto', `<p>Escoge tu moto y sale el valor. Si hay varias parecidas, mira la línea en tu tarjeta de propiedad.</p>
+    <div class="par" style="margin-top:14px">${campo('av-modelo', 'Modelo (año)', 'number', m.modelo, 'inputmode="numeric" min="1950" max="2100" placeholder="2020"')}${campo('av-busca', 'Marca y línea', 'text', `${m.marca} ${m.linea}`.trim(), 'autocomplete="off"')}</div>
+    <div id="av-res" aria-live="polite"></div><ul class="lista" id="av-lista"><li class="sub">Cargando la tabla…</li></ul>
+    <details><summary>Mi moto no aparece</summary><p>Búscala en la consulta oficial del Ministerio de Transporte. Escoge el año, «Motocicletas y motocarros», la marca, la línea y el modelo. Luego escribe aquí el avalúo que te salga.</p><p>Si es nueva, usa el valor de la factura sin IVA.</p><a class="b s" href="${ENLACES.sibga}" target="_blank" rel="noopener" data-salir="sibga">Abrir consulta oficial</a>${campo('av-manual', 'Avalúo en pesos', 'number', m.avaluo, ENTERO)}<button class="b s" data-a="avaluo-manual">Calcular con este valor</button></details>`);
+  try { await cargarAvaluos(); } catch { if ($('#av-lista')) $('#av-lista').innerHTML = '<li class="mal">No pude abrir la tabla. Conéctate a internet e inténtalo otra vez.</li>'; return; }
+  if (!$('#av-lista')) return;
+  listarAvaluos();
+  if (m.avaluoLinea) mostrarAvaluo(tablaAvaluos.filas.findIndex((f) => f.slice(0, 3).join('|') === m.avaluoLinea));
+}
+function listarAvaluos() {
+  const hallados = L.buscarAvaluo(tablaAvaluos, $('#av-busca').value, moto().cc);
+  $('#av-lista').innerHTML = hallados.length ? hallados.map((i) => { const [ma, li, cc] = tablaAvaluos.filas[i]; return `<li><button class="item" data-a="elegir-avaluo" data-id="${i}">${ic('inicio')}<span><strong>${e(li)}</strong><small>${e(ma)}, ${n(cc)} c.c.</small></span><span>Escoger</span></button></li>`; }).join('') : '<li class="sub" style="padding:14px 0">No encontré esa moto. Prueba solo con la marca o con el nombre corto, por ejemplo «Pulsar 200».</li>';
+}
+function mostrarAvaluo(i) {
+  const f = tablaAvaluos.filas[i]; if (!f) return;
+  const m = moto(); const modelo = Number($('#av-modelo').value);
+  if (!modelo) { decir('Escribe primero el modelo (año) de tu moto.'); $('#av-modelo').focus(); return; }
+  const r = L.avaluoDe(tablaAvaluos, i, modelo, Number(L.hoy().slice(0, 4)));
+  if (!r) { $('#av-res').innerHTML = `<div class="caja"><b>La tabla de ${tablaAvaluos.ano} no trae el modelo ${modelo}</b><p>Abre «Mi moto no aparece», más abajo. Si es nueva, se usa el valor de la factura sin IVA.</p></div>`; return; }
+  Object.assign(m, { modelo, avaluo: r.valor, avaluoLinea: f.slice(0, 3).join('|') });
+  guardar();
+  resultadoImpuesto(`${f[0]} ${f[1]}, ${n(f[2])} c.c., modelo ${modelo}`, r);
+}
+function resultadoImpuesto(titulo, r) {
+  const a = L.calcularImpuesto(r.valor), b = r.hasta ? L.calcularImpuesto(r.hasta) : a;
+  $('#av-res').innerHTML = `<div class="caja"><small>${e(titulo)}</small><div class="num">${r.hasta ? `${pesos(a)} a ${pesos(b)}` : `Unos ${pesos(a)}`}</div><p>Es el 1,5 % del avalúo de ${pesos(r.valor)}${r.tabla ? `, según la tabla oficial de ${r.tabla}` : ''}.</p>${r.viejo ? '<p>La tabla empieza en 2001, así que usé ese año.</p>' : ''}${r.hasta ? '<p>Es un estimado: para 2027 el avalúo puede subir hasta 6,3 %. El valor exacto está en la consulta oficial.</p>' : r.pasada ? '<p>Es un estimado, porque la tabla es de un año anterior.</p>' : ''}<small>No incluye descuentos por pronto pago, multas ni cobros locales. En Bogotá la tarifa es 0,2 puntos más alta. El recibo de Hacienda es el que vale.</small></div>`;
+  $('#av-res').scrollIntoView({ block: 'nearest' });
 }
 
 const poner = (lista, id, datos) => { const x = lista.find((y) => y.id === id); if (x) Object.assign(x, datos); else lista.push({ id: nuevoId(), ...datos }); };
@@ -375,10 +409,6 @@ const FORMULARIOS = {
     if (d.regreso < d.salida) return decir('El regreso no puede ser antes de la salida.');
     estado.viaje = { listo: estado.viaje?.listo || {}, destino: d.destino.trim(), salida: d.salida, regreso: d.regreso, km: Number(d.km) || 0 }; return 'Viaje revisado';
   },
-  impuesto(d) {
-    moto().avaluo = Number(d.avaluo); guardar();
-    $('#res').innerHTML = `<div class="caja"><div class="num">${pesos(L.calcularImpuesto(d.avaluo))}</div><p>Es el 1,5 % del avalúo, la tarifa para motos de más de 125 c.c. No incluye descuentos por pronto pago, sanciones ni otros cobros locales.</p></div>`;
-  },
 };
 
 // ---------- Acciones ----------
@@ -393,6 +423,11 @@ const ACCIONES = {
   casco: (id) => { const c = estado.cascos.find((x) => x.id === id); if (id === 'casco' && estado.cascos.length) location.hash = 'casco'; else hojaCasco(c); },
   tanqueo: (id) => hojaTanqueo(moto().tanqueadas.find((t) => t.id === id)),
   impuesto: hojaImpuesto,
+  'elegir-avaluo': (id) => mostrarAvaluo(Number(id)),
+  'avaluo-manual'() {
+    const v = Number($('#av-manual').value); if (!v) return decir('Escribe el avalúo en pesos.');
+    Object.assign(moto(), { avaluo: v, avaluoLinea: '' }); guardar(); resultadoImpuesto('Con el avalúo que escribiste', { valor: v });
+  },
   'editar-viaje': () => abrir('Cambiar viaje', formViaje(estado.viaje)),
   'fin-viaje'() { const v = estado.viaje; estado.viaje = null; guardar(); decir(`Viaje a ${v.destino} terminado`); },
   borrar() {
@@ -518,7 +553,7 @@ document.addEventListener('submit', (ev) => {
   const r = FORMULARIOS[f.dataset.f](Object.fromEntries(new FormData(f)), f.dataset.id);
   if (r) { quitarBorrador(claveBorrador); cerrar(); guardar(); decir(r); }
 });
-document.addEventListener('input', (ev) => { const f = ev.target.form; if (f?.dataset.f) anotarBorrador(f); });
+document.addEventListener('input', (ev) => { if (ev.target.id === 'av-busca' && tablaAvaluos) listarAvaluos(); const f = ev.target.form; if (f?.dataset.f) anotarBorrador(f); });
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.id === 'cambiar') { estado.actual = t.value; guardar(); }

@@ -29,6 +29,7 @@ Los datos se guardan solo en el celular. No hay servidor ni cuentas.
 | --- | --- |
 | Tecnomecánica | Primera a los 2 años de la matrícula (Código Nacional de Tránsito, art. 52), luego cada año |
 | Impuesto vehicular | Solo motos de más de 125 c.c., 1,5 % del avalúo (Ley 488 de 1998) |
+| Avalúo | `avaluos-2026.json`, de la [Tabla 5 del Ministerio de Transporte](https://mintransporte.gov.co/info/mintransporte/media/anexos/FtoWNVAV.pdf) para 2026. Hay que cambiarla cuando se consiga la de 2027 |
 | Casco | Resolución 1080 de 2019, modificada por la 20233040005155 de 2023 |
 
 Revisadas en diciembre de 2026. Los intervalos de mantenimiento son una guía: manda el manual de cada moto.

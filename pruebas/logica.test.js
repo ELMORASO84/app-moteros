@@ -86,3 +86,20 @@ test('técnico-mecánica sin fecha en moto vieja: pide el dato, no la da por ven
   assert.equal(t({ matricula: '2025-06-01' }).fecha, '2027-06-01');
   assert.equal(L.revisarViaje({ salida: H, regreso: H }, M({ matricula: '2020-01-01' }), {}, [], H).puntos.find((p) => p.id === 'tecno').nivel, 'mal');
 });
+test('avalúo: encuentra la moto y calcula con la tabla oficial', () => {
+  const t = JSON.parse(readFileSync(new URL('../avaluos-2026.json', import.meta.url), 'utf8'));
+  assert.ok(t.filas.length > 1900 && t.filas.every((f) => f[2] > 125 && f[3].length === 25 && f[3].every(Number.isInteger)));
+  const ver = (q, cc) => L.buscarAvaluo(t, q, cc).map((i) => t.filas[i].slice(0, 3).join(' '));
+  assert.match(ver('Yamaha FZ16', 153)[0], /YAMAHA FZ16/);
+  assert.match(ver('bajaj pulsar 180', 178)[0], /BAJAJ PULSAR 180/);
+  assert.match(ver('Suzuki Gixxer 250', 250)[0], /SUZUKI GIXXER.* 250/);
+  assert.match(ver('honda xr190l', 190)[0], /HONDA XR 190L/);
+  assert.match(ver('Dominar 400', 373)[0], /DOMINAR 400/);
+  assert.deepEqual(ver('', 150), []);
+  const i = t.filas.findIndex((f) => f[1] === 'DOMINAR 400');
+  assert.equal(L.avaluoDe(t, i, 2025, 2026).valor, 17570000);
+  assert.equal(L.avaluoDe(t, i, 2024, 2026).valor, 15318000);
+  assert.equal(L.avaluoDe(t, i, 2026, 2026), null);
+  assert.equal(L.avaluoDe(t, i, 1998, 2026).viejo, true);
+  assert.ok(L.avaluoDe(t, i, 2025, 2027).hasta > 17570000);
+});

@@ -50,6 +50,34 @@ export const pagaImpuesto = (moto) => (moto.electrica ? null : Number(moto.cc) >
 export const TARIFA_IMPUESTO = 0.015;
 export const calcularImpuesto = (avaluo) => Math.round((Number(avaluo) * TARIFA_IMPUESTO) / 1000) * 1000;
 
+// ---------- Avalúo oficial ----------
+const palabras = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/(\d)([A-Z])|([A-Z])(\d)/g, '$1$3 $2$4').split(/[^A-Z0-9]+/).filter(Boolean);
+// Devuelve los números de fila que más se parecen a lo escrito. El cilindraje desempata.
+export function buscarAvaluo(tabla, texto, cc, maximo = 8) {
+  const q = [...new Set(palabras(texto))];
+  if (!q.length) return [];
+  tabla.indice ||= tabla.filas.map((f) => ({ marca: palabras(f[0]), linea: palabras(f[1]) }));
+  return tabla.filas.map((f, i) => {
+    const { marca, linea } = tabla.indice[i];
+    let p = 0, enLinea = 0;
+    for (const w of q) {
+      const exacta = linea.includes(w);
+      if (exacta || (w.length > 1 && linea.some((x) => x.startsWith(w)))) { p += exacta ? 4 : 2; enLinea++; } else if (marca.includes(w)) p += 3;
+    }
+    if (!p) return null;
+    if (cc) { const d = Math.abs(f[2] - cc); p += d <= 5 ? 3 : d <= 20 ? 1 : d > 60 ? -4 : 0; }
+    return { i, p: p - (linea.length - enLinea) * 0.1 };
+  }).filter((x) => x && x.p > 2).sort((a, b) => b.p - a.p || a.i - b.i).slice(0, maximo).map((x) => x.i);
+}
+export const TOPE_2027 = 1.063;
+export function avaluoDe(tabla, i, modelo, ano) {
+  const [, , , valores] = tabla.filas[i];
+  const k = Math.max(0, modelo - tabla.desde);
+  if (!valores[k]) return null;
+  const valor = valores[k] * 1000;
+  return { valor, tabla: tabla.ano, viejo: modelo < tabla.desde, hasta: ano === 2027 ? Math.round(valor * TOPE_2027) : 0, pasada: ano > tabla.ano };
+}
+
 export function documentos(moto, piloto, dia = hoy()) {
   const lista = [];
   const agregar = (id, nombre, fecha, nota = '') => {
