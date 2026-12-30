@@ -86,3 +86,10 @@ dialog h2{margin:0}dialog .fila{margin-bottom:16px}dialog p+ol+p{margin-top:8px}
 ol.v li{padding:5px 0}
 details{margin-top:16px;border-top:1px solid var(--linea)}summary{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--enlace);cursor:pointer}details>*+*{margin-top:12px}details .b{width:100%}
 ul.v,ol.v{margin:6px 0 0;padding-left:20px}
+.lugares .item{grid-template-columns:1fr;min-height:48px}
+form details{margin-top:0}
+.mapa{display:block;width:100%;border-radius:10px;background:var(--bg)}
+.mapa .pais{fill:var(--panel);stroke:var(--linea);stroke-width:1.5}
+.mapa .ruta{fill:none;stroke:var(--enlace);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.mapa circle{fill:var(--enlace);stroke:var(--bg);stroke-width:2.5}.mapa .fin{fill:var(--placa);stroke:#11152b}.mapa .paso{fill:var(--bg);stroke:none}
+.mapa text{font:700 14px Barlow,sans-serif;fill:var(--ink);stroke:var(--bg);stroke-width:4px;paint-order:stroke;stroke-linejoin:round}

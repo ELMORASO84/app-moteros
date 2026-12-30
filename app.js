@@ -1,8 +1,9 @@
 import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
+import { crearRutas, duracion } from './rutas.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -152,8 +153,9 @@ const VISTAS = {
     if (!v) return `${cabeza('¿Vas a viajar?', 'Dime a dónde y cuándo. Reviso si los papeles te cubren hasta el regreso y si la moto aguanta los kilómetros.')}<div class="c">${formViaje({})}</div>`;
     const r = L.revisarViaje(v, m, estado.piloto, estado.cascos);
     const t = { bien: ['Listo para salir', 'Papeles, moto y casco están al día.'], ojo: ['Puedes salir, pero revisa', `Hay ${r.ojo} ${r.ojo === 1 ? 'punto' : 'puntos'} por mirar.`], mal: ['Todavía no salgas', `Hay ${r.mal} ${r.mal === 1 ? 'cosa' : 'cosas'} por resolver.`] }[r.nivel];
-    return `${cabeza(e(v.destino), `${fecha(v.salida)} a ${fecha(v.regreso)}${v.km ? `, ${n(v.km)} km en total` : ''}`)}<div class="c"><div class="dictamen ${r.nivel}"><h2>${t[0]}</h2><p>${t[1]}</p></div>
-      <ul class="lista">${[...r.puntos].sort((a, b) => 'mal ojo bien'.indexOf(a.nivel) - 'mal ojo bien'.indexOf(b.nivel)).map((p) => fila(p.nivel, p.nombre, p.texto, p.nivel === 'bien' ? '' : 'Resolver', `data-a="${p.ir}" data-id="${p.id}"`)).join('')}</ul>
+    return `${cabeza(e(v.destino), `${fecha(v.salida)} a ${fecha(v.regreso)}${v.km ? `, ${n(v.km)} km ida y vuelta` : ''}`)}<div class="c"><div class="dictamen ${r.nivel}"><h2>${t[0]}</h2><p>${t[1]}</p></div>
+      ${tarjetaRuta(v, m)}
+      <h2>Papeles, moto y casco</h2><ul class="lista">${[...r.puntos].sort((a, b) => 'mal ojo bien'.indexOf(a.nivel) - 'mal ojo bien'.indexOf(b.nivel)).map((p) => fila(p.nivel, p.nombre, p.texto, p.nivel === 'bien' ? '' : 'Resolver', `data-a="${p.ir}" data-id="${p.id}"`)).join('')}</ul>
       <h2>Antes de prender</h2>${EQUIPAJE.map((x, i) => `<label class="ck"><input type="checkbox" id="eq${i}" data-equipo="${i}" ${v.listo?.[i] ? 'checked' : ''}><span>${x}</span></label>`).join('')}
       <div class="caja"><h3>En carretera</h3><p>Emergencias: <a href="tel:123"><b>123</b></a><br>Ayuda y estado de las vías: <a href="tel:%23767"><b>#767</b></a></p></div>
       <div class="bs"><button class="b s" data-a="editar-viaje">Cambiar viaje</button><button class="b p" data-a="fin-viaje">Terminar viaje</button></div></div>`;
@@ -248,7 +250,58 @@ function calendario(d) {
 const campo = (id, texto, tipo = 'text', valor = '', extra = '', ayuda = '') => `<label for="${id}">${texto}<input id="${id}" name="${id}" type="${tipo}" value="${e(valor)}" ${extra}>${ayuda ? `<small>${ayuda}</small>` : ''}</label>`;
 const casilla = (id, texto, si) => `<label class="ck" for="${id}"><input id="${id}" name="${id}" type="checkbox" ${si ? 'checked' : ''}><span>${texto}</span></label>`;
 const ENTERO = 'inputmode="numeric" min="0" step="1"';
-const formViaje = (v) => `<form data-f="viaje" style="margin-top:20px">${campo('destino', '¿A dónde vas?', 'text', v.destino, 'required maxlength="60"')}<div class="par">${campo('salida', 'Sales', 'date', v.salida || L.hoy(), 'required')}${campo('regreso', 'Regresas', 'date', v.regreso, 'required')}</div>${campo('km', 'Kilómetros, ida y vuelta', 'number', v.km, ENTERO)}<button class="b">Revisar viaje</button></form>`;
+const lugar = (id, texto, valor, extra = '') => `<div>${campo(id, texto, 'text', valor, `data-lugar maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Escribe la ciudad o el pueblo" ${extra}`)}<ul class="lista lugares" id="${id}-lista" aria-label="Lugares encontrados"></ul></div>`;
+const formViaje = (v) => `<form data-f="viaje" style="margin-top:20px">${lugar('origen', '¿De dónde sales?', v.origen ?? estado.ajustes.origen)}${lugar('destino', '¿A dónde vas?', v.destino, 'required')}<details ${v.paradas?.length ? 'open' : ''}><summary>Agregar paradas en el camino</summary>${[0, 1, 2].map((i) => lugar(`parada${i}`, `Parada ${i + 1}`, v.paradas?.[i])).join('')}</details><div class="par">${campo('salida', 'Sales', 'date', v.salida || L.hoy(), 'required')}${campo('regreso', 'Regresas', 'date', v.regreso, 'required')}</div>${campo('km', 'Kilómetros, ida y vuelta', 'number', v.kmAuto ? '' : v.km, ENTERO, 'Déjalo vacío y la app los calcula.')}<button class="b">Revisar viaje</button></form>`;
+
+// ---------- Ruta del viaje ----------
+let rutas = null;
+async function cargarRutas() {
+  try { const r = await fetch('rutas.json'); if (!r.ok) return; rutas = crearRutas(await r.json()); } catch { return; }
+  const v = estado.viaje;
+  if (v?.kmAuto && !v.km && kmDeRuta(v)) { v.km = kmDeRuta(v); guardar(); } else if (location.hash === '#viaje') repintarLibre();
+}
+const lugaresDe = (v) => [v.origen, ...(v.paradas || []), v.destino];
+function rutaDe(v) {
+  if (!rutas || !v.origen) return null;
+  const c = lugaresDe(v).map((t) => rutas.codigo(t));
+  return c.includes(null) ? null : rutas.recorrido(c);
+}
+// Ida y vuelta. Si algún tramo no tiene carretera, el total no sirve.
+const kmDeRuta = (v) => { const r = rutaDe(v); return r && !r.sin.length ? r.km * 2 : 0; };
+function buscarLugar(x) {
+  if (!rutas) return;
+  const l = rutas.buscar(x.value);
+  $(`#${x.id}-lista`).innerHTML = l.length === 1 && rutas.etiqueta(l[0]) === x.value ? '' : l.map((c) => `<li><button type="button" class="item" data-a="elegir-lugar" data-id="${x.id}|${c}">${e(rutas.etiqueta(c))}</button></li>`).join('');
+}
+const enlaceMapa = (v) => `https://www.google.com/maps/dir/?${new URLSearchParams({ api: 1, ...(v.origen && { origin: `${v.origen}, Colombia` }), destination: `${v.destino}, Colombia`, ...(v.paradas?.length && { waypoints: v.paradas.map((x) => `${x}, Colombia`).join('|') }), travelmode: 'two-wheeler' })}`;
+const enlaceAgenda = (v) => { const c = (t) => t.replaceAll('-', ''); return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: `Viaje en moto a ${v.destino}`, dates: `${c(v.salida)}/${c(L.sumarDias(v.regreso, 1))}`, details: v.origen ? `Salida desde ${v.origen}.` : '' })}`; };
+function tarjetaRuta(v, m) {
+  const r = rutaDe(v), y = new Intl.ListFormat('es');
+  const botones = `<div class="bs"><a class="b" href="${e(enlaceMapa(v))}" target="_blank" rel="noopener">Abrir en Google Maps</a><button class="b s" data-a="compartir-viaje">Compartir mi ruta</button><a class="b s" href="${e(enlaceAgenda(v))}" target="_blank" rel="noopener">Poner en el calendario</a></div>`;
+  const puente = [['Sales', v.salida], ['Regresas', v.regreso]].filter(([, d]) => L.esPuente(d)).map(([t]) => t);
+  const avisos = [puente.length ? `${puente.length > 1 ? 'Sales y regresas' : puente[0]} en festivo o puente. Hay más tráfico, así que madruga.` : ''];
+  const gas = L.gasolinaPara(v.km, m.tanqueadas);
+  const gasolina = m.electrica || !v.km ? '' : `<div class="caja"><h3>Gasolina, ida y vuelta</h3>${gas ? `<div class="num">${gas.valor ? `Unos ${pesos(Math.round(gas.valor / 1000) * 1000)}` : `${gas.galones.toFixed(1).replace('.', ',')} galones`}</div><p>${gas.valor ? `Son ${gas.galones.toFixed(1).replace('.', ',')} galones, ` : 'Calculado '}según el consumo${gas.valor ? ' y el último precio' : ''} que anotaste.</p>` : '<p>Anota al menos dos tanqueos con el tanque lleno y te digo cuánto vas a gastar.</p><button class="b s" data-a="tanqueo">Anotar tanqueo</button>'}</div>`;
+  if (!r) {
+    const mala = !rutas ? '' : lugaresDe(v).find((t) => t && !rutas.codigo(t));
+    const falta = !rutas ? 'Estoy cargando las rutas. Si no salen, conéctate a internet.' : !v.origen ? 'Dime de dónde sales y te muestro el tiempo, los kilómetros y los pueblos del camino.' : mala ? `No encontré «${e(mala)}» en la lista de municipios. Escríbelo y escógelo de la lista, o pon el pueblo más cercano.` : 'El origen y el destino son el mismo lugar.';
+    return `<h2>Ruta</h2><div class="caja"><p>${falta}</p>${rutas ? '<button class="b s" data-a="editar-viaje">Completar la ruta</button>' : ''}</div>${avisos[0] ? `<div class="caja"><p>${avisos[0]}</p></div>` : ''}${gasolina}${botones}`;
+  }
+  if (r.sin.length) avisos.unshift(`No hay carretera regular entre ${r.sin.map(([a, b]) => `${rutas.nombre(a)} y ${rutas.nombre(b)}`).join(', ni entre ')}. Se llega por avión, río o mar.`);
+  // Se cuenta con las paradas y se llega antes de las 6 p. m.
+  const salir = 18 * 60 - r.conParadas;
+  const hora = `${Math.floor(salir / 60) % 12 || 12}${salir % 60 ? `:${String(salir % 60).padStart(2, '0')}` : ''} ${salir < 720 ? 'a. m.' : 'p. m.'}`;
+  if (r.min && !r.sin.length) avisos.push(salir >= 300 ? `Para llegar con luz, sal antes de las ${hora}` + (r.min > 540 ? ' Es una jornada larga, mejor pártela en dos días.' : '') : 'Es muy largo para un solo día con luz. Pártelo en dos.');
+  if (r.descansos.length) avisos.push(`Para descansar cada dos horas: ${y.format(r.descansos.map(rutas.nombre))}.`);
+  if (!r.sin.length) avisos.push('En los peajes nacionales las motos no pagan.');
+  if (r.linea.includes('05001') && r.linea.includes('05615')) avisos.push('Las motos no pueden pasar por el Túnel de Oriente.');
+  return `<h2>Ruta</h2><div class="caja">${r.min ? `<div class="num">Cerca de ${duracion(r.min)}</div><p>${n(r.km)} km, solo ida. Con paradas y trancones cuenta hasta ${duracion(r.conParadas)}.</p>` : ''}${rutas.mapa(r)}
+    ${r.tramos.length > 1 ? `<ul class="v">${r.tramos.map((t) => `<li>${e(rutas.nombre(t.a))} a ${e(rutas.nombre(t.b))}: ${duracion(t.min)}, ${n(t.km)} km</li>`).join('')}</ul>` : ''}
+    <ul class="v">${avisos.filter(Boolean).map((t) => `<li>${e(t)}</li>`).join('')}</ul>
+    ${r.linea.length > 2 ? `<details><summary>Por dónde pasas</summary><ol class="v">${r.linea.map((c) => `<li>${r.puntos.includes(c) ? `<b>${e(rutas.nombre(c))}</b>` : e(rutas.nombre(c))}</li>`).join('')}</ol></details>` : ''}
+    <small>Es un cálculo aproximado por la vía principal. No ve derrumbes, cierres ni tráfico: antes de salir mira Google Maps o llama al #767.</small></div>
+    ${r.pico.length ? `<div class="caja"><h3>Pico y placa para motos</h3><p>En ${e(y.format(r.pico.map(rutas.nombre)))} puede haber pico y placa para motos. Los días y las horas cambian, así que consúltalos antes de salir.</p><a class="b s" href="https://www.pyphoy.com/colombia/motos" target="_blank" rel="noopener">Ver pico y placa de motos</a><small>PyPHoy es una página particular, no es del gobierno.</small></div>` : ''}${gasolina}${botones}`;
+}
 
 let borrarPendiente = null;
 // Lo que se va escribiendo se guarda, por si se cierra el formulario o la app.
@@ -407,7 +460,11 @@ const FORMULARIOS = {
   },
   viaje(d) {
     if (d.regreso < d.salida) return decir('El regreso no puede ser antes de la salida.');
-    estado.viaje = { listo: estado.viaje?.listo || {}, destino: d.destino.trim(), salida: d.salida, regreso: d.regreso, km: Number(d.km) || 0 }; return 'Viaje revisado';
+    const bonito = (t) => { const c = rutas?.codigo(t); return c ? rutas.etiqueta(c) : (t || '').trim(); };
+    const v = { listo: estado.viaje?.listo || {}, origen: bonito(d.origen), destino: bonito(d.destino), paradas: [d.parada0, d.parada1, d.parada2].map(bonito).filter(Boolean), salida: d.salida, regreso: d.regreso, km: Number(d.km) || 0 };
+    if (!v.km) { v.kmAuto = true; v.km = kmDeRuta(v); }
+    if (rutas?.codigo(v.origen)) estado.ajustes.origen = v.origen;
+    estado.viaje = v; return 'Viaje revisado';
   },
 };
 
@@ -427,6 +484,16 @@ const ACCIONES = {
   'avaluo-manual'() {
     const v = Number($('#av-manual').value); if (!v) return decir('Escribe el avalúo en pesos.');
     Object.assign(moto(), { avaluo: v, avaluoLinea: '' }); guardar(); resultadoImpuesto('Con el avalúo que escribiste', { valor: v });
+  },
+  'elegir-lugar'(id) {
+    const [campoId, codigo] = id.split('|'); const x = $(`#${campoId}`);
+    x.value = rutas.etiqueta(codigo); $(`#${campoId}-lista`).innerHTML = ''; anotarBorrador(x.form); x.focus();
+  },
+  async 'compartir-viaje'() {
+    const v = estado.viaje, m = moto(), x = rutaDe(v);
+    const t = [`Viaje en moto a ${v.destino}.`, `Salgo${v.origen ? ` de ${v.origen}` : ''} el ${fecha(v.salida)} y regreso el ${fecha(v.regreso)}.`, v.paradas?.length ? `Paro en ${v.paradas.join(', ')}.` : '', x?.linea.length > 2 ? `Paso por ${x.linea.slice(1, -1).map(rutas.nombre).join(', ')}.` : '', `Voy en una ${[m.marca, m.linea].filter(Boolean).join(' ')}${m.placa ? `, placa ${m.placa}` : ''}.`].filter(Boolean).join('\n');
+    if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (x2) { if (x2.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(t); decir('Copiado. Pégalo en WhatsApp.'); } catch { abrir('Copia tu ruta', `<textarea readonly rows="8">${e(t)}</textarea>`); }
   },
   'editar-viaje': () => abrir('Cambiar viaje', formViaje(estado.viaje)),
   'fin-viaje'() { const v = estado.viaje; estado.viaje = null; guardar(); decir(`Viaje a ${v.destino} terminado`); },
@@ -496,7 +563,7 @@ function ejemplo() {
     servicios: [{ id: 'a', tipo: 'aceite', fecha: d(-70), km: 15700, costo: 62000, taller: 'Taller del barrio', nota: '20W-50' }, { id: 'b', tipo: 'pastillas_del', fecha: d(-240), km: 11200, costo: 48000 }, { id: 'c', tipo: 'cadena', fecha: d(-9), km: 18200, costo: 0 }, { id: 'd', tipo: 'llanta_tras', fecha: d(-240), km: 11200, costo: 285000 }],
     tanqueadas: [{ id: 't1', fecha: d(-20), km: 17820, galones: 2.8, valor: 45000 }, { id: 't2', fecha: d(-11), km: 18120, galones: 2.9, valor: 46500 }, { id: 't3', fecha: d(-2), km: 18410, galones: 2.7, valor: 43500 }] }],
     cascos: [{ id: 'k', marca: 'Casco', referencia: 'integral', norma: 'ece', codigo: 'E9 051234/P-56789', fabricacion: d(-700), etiqueta: { norma: true, fabricante: true, pais: true, talla: true, lote: true } }],
-    viaje: { destino: 'Villa de Leyva', salida: d(5), regreso: d(8), km: 360, listo: { 0: true, 1: true } } });
+    viaje: { origen: 'Bogotá', destino: 'Villa de Leyva, Boyacá', paradas: [], salida: d(5), regreso: d(8), km: 340, kmAuto: true, listo: { 0: true, 1: true } } });
 }
 
 // ---------- Pintar ----------
@@ -553,7 +620,7 @@ document.addEventListener('submit', (ev) => {
   const r = FORMULARIOS[f.dataset.f](Object.fromEntries(new FormData(f)), f.dataset.id);
   if (r) { quitarBorrador(claveBorrador); cerrar(); guardar(); decir(r); }
 });
-document.addEventListener('input', (ev) => { if (ev.target.id === 'av-busca' && tablaAvaluos) listarAvaluos(); const f = ev.target.form; if (f?.dataset.f) anotarBorrador(f); });
+document.addEventListener('input', (ev) => { if ('lugar' in ev.target.dataset) buscarLugar(ev.target); if (ev.target.id === 'av-busca' && tablaAvaluos) listarAvaluos(); const f = ev.target.form; if (f?.dataset.f) anotarBorrador(f); });
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.id === 'cambiar') { estado.actual = t.value; guardar(); }
@@ -589,6 +656,7 @@ async function sincronizarAvisos() {
 }
 async function iniciar() {
   pintar();
+  cargarRutas();
   recibirDatos();
   await recuperarSiFalta();
   if (!('serviceWorker' in navigator)) return;

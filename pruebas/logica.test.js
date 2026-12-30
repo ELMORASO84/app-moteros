@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as L from '../logica.js';
+import { crearRutas } from '../rutas.js';
 const H = '2026-12-29';
 const M = (x = {}) => ({ id: 'm', marca: 'X', cc: 150, km: 10000, docs: {}, servicios: [], intervalos: {}, tanqueadas: [], ...x });
 
@@ -102,4 +103,27 @@ test('avalúo: encuentra la moto y calcula con la tabla oficial', () => {
   assert.equal(L.avaluoDe(t, i, 2026, 2026), null);
   assert.equal(L.avaluoDe(t, i, 1998, 2026).viejo, true);
   assert.ok(L.avaluoDe(t, i, 2025, 2027).hasta > 17570000);
+});
+test('festivos de 2027 y puentes', () => {
+  assert.deepEqual([...L.festivos(2027)].sort(), ['01-01', '01-11', '03-22', '03-25', '03-26', '05-01', '05-10', '05-31', '06-07', '07-05', '07-12', '07-20', '08-07', '08-16', '10-18', '11-01', '11-15', '12-08', '12-25'].map((d) => `2027-${d}`));
+  assert.deepEqual(['2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12', '2027-01-20'].map(L.esPuente), [true, true, true, false, false]);
+});
+test('gasolina del viaje según los tanqueos', () => {
+  const t = [{ km: 1000, galones: 3, valor: 48000 }, { km: 1300, galones: 3, valor: 51000 }];
+  assert.deepEqual(L.gasolinaPara(400, t), { galones: 4, valor: 68000 });
+  assert.equal(L.gasolinaPara(400, t.slice(1)), null);
+});
+test('rutas: encuentra lugares, suma tramos y no inventa carretera', () => {
+  const r = crearRutas(JSON.parse(readFileSync(new URL('../rutas.json', import.meta.url), 'utf8')));
+  assert.deepEqual(['bogotá', 'CALI', 'Armenia', 'Armenia, Antioquia', 'cartagena', 'San Pedro', 'xyz', ''].map(r.codigo), ['11001', '76001', '63001', '05059', '13001', null, null, null]);
+  assert.equal(r.buscar('cali')[0], '76001');
+  for (const [a, b, min, max] of [['11001', '05001', 380, 450], ['11001', '13001', 950, 1150], ['76001', '52001', 350, 430], ['11001', '15407', 140, 190]]) {
+    const x = r.recorrido([a, b]); assert.ok(x.km >= min && x.km <= max, `${a}-${b}: ${x.km}`);
+    const vuelta = r.recorrido([b, a]); assert.equal(vuelta.km, x.km);
+  }
+  const p = r.recorrido(['76001', '19001', '52001']);
+  assert.equal(p.km, p.tramos[0].km + p.tramos[1].km); assert.equal(p.tramos.length, 2);
+  assert.equal(r.recorrido(['11001', '91001']).sin.length, 1);
+  assert.equal(r.recorrido(['11001', '11001']), null);
+  assert.match(r.mapa(p), /^<svg/);
 });

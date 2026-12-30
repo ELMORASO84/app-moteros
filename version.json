@@ -1,6 +1,18 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "historial": [
+    {
+      "version": "1.6.0",
+      "fecha": "2026-12-29",
+      "cambios": [
+        "Viaje: escoges de dónde sales, a dónde vas y hasta tres paradas",
+        "La app calcula kilómetros, tiempo y hora para llegar con luz",
+        "Mapa del recorrido, pueblos por donde pasas y dónde descansar",
+        "Gasolina que vas a gastar, según tus tanqueos",
+        "Avisa si pasas por ciudades con pico y placa para motos o si viajas en puente",
+        "Botones para abrir Google Maps, compartir la ruta y ponerla en el calendario"
+      ]
+    },
     {
       "version": "1.5.0",
       "fecha": "2026-12-29",

@@ -205,6 +205,30 @@ export function revisarViaje(viaje, moto, piloto, cascos, dia = hoy()) {
   return { puntos, mal, ojo, nivel: mal ? 'mal' : ojo ? 'ojo' : 'bien' };
 }
 
+// Festivos de Colombia: fijos, los que pasan al lunes y los de Semana Santa.
+export function festivos(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const f = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - d - (c % 4)) % 7, g = d + f - 7 * Math.floor((a + 11 * d + 22 * f) / 451) + 114;
+  const p2 = (x) => String(x).padStart(2, '0');
+  const pascua = `${ano}-${p2(Math.floor(g / 31))}-${p2((g % 31) + 1)}`;
+  const lunes = (t) => sumarDias(t, (8 - aFecha(t).getDay()) % 7);
+  return new Set([...['01-01', '05-01', '07-20', '08-07', '12-08', '12-25'].map((x) => `${ano}-${x}`),
+    ...['01-06', '03-19', '06-29', '07-09', '08-15', '10-12', '11-01', '11-11'].map((x) => lunes(`${ano}-${x}`)),
+    ...[-3, -2, 43, 64, 71].map((x) => sumarDias(pascua, x))]);
+}
+// Un día de mucho tráfico: festivo, o fin de semana pegado a un lunes o viernes festivo.
+export function esPuente(dia) {
+  const si = (t) => festivos(Number(t.slice(0, 4))).has(t);
+  const s = aFecha(dia).getDay();
+  return si(dia) || (s === 0 && (si(sumarDias(dia, 1)) || si(sumarDias(dia, -2)))) || (s === 6 && (si(sumarDias(dia, 2)) || si(sumarDias(dia, -1)))) || (s === 5 && si(sumarDias(dia, 3)));
+}
+// Gasolina para unos kilómetros, con el consumo y el último precio anotados.
+export function gasolinaPara(km, tanqueadas) {
+  const c = consumo(tanqueadas); if (!c || !km) return null;
+  const u = [...tanqueadas].sort((a, b) => a.km - b.km).filter((t) => t.valor > 0 && t.galones > 0).at(-1);
+  return { galones: km / c, valor: u ? (km / c) * (u.valor / u.galones) : null };
+}
+
 // ---------- Datos de ejemplo ----------
 // Antes se podía escribir encima del ejemplo. Si alguien lo hizo, esto separa lo suyo de lo inventado.
 export function rescatarDelEjemplo(estado) {
