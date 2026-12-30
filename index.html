@@ -7,6 +7,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Mantenimientos, SOAT, tecnomecánica, casco y viajes de tu moto en un solo lugar.">
 <meta name="theme-color" content="#1b3fc4">
+<script>
+// Chrome puede ofrecer la instalación antes de que cargue la app: se guarda aquí.
+addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); window.instalable = ev; dispatchEvent(new Event('instalable')); });
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="iconos/icono-192.png">
 <link rel="apple-touch-icon" href="iconos/icono-192.png">

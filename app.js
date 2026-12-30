@@ -1,7 +1,7 @@
 import * as L from './logica.js';
 import { dibujo } from './moto.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -68,7 +68,7 @@ const enlace = (icono, titulo, texto, ruta) => `<li><a class="item" href="#${rut
 const VISTAS = {
   bienvenida: () => `<section class="portada"><h1>Tu moto al día, sin sorpresas</h1>${dibujo('')}</section>
     <div class="c"><h2>Empieza por tu moto</h2><p>Con el kilometraje y las fechas, la app te dice qué toca y qué se vence. Todo queda guardado en este celular.</p>
-    <div class="bs"><button class="b" data-a="moto">Agregar mi moto</button><button class="b s" data-a="ejemplo">Ver con datos de ejemplo</button><button class="b s" data-a="importar">Recuperar una copia</button></div></div>`,
+    ${tarjetaInstalar()}<div class="bs"><button class="b" data-a="moto">Agregar mi moto</button><button class="b s" data-a="ejemplo">Ver con datos de ejemplo</button><button class="b s" data-a="importar">Recuperar una copia</button></div></div>`,
 
   inicio(m) {
     const docs = L.documentos(m, estado.piloto).map((d) => ({ ...d, peso: d.nivel === 'mal' ? 1000 - d.dias : d.nivel === 'ojo' ? 500 - d.dias : d.nivel === 'nada' ? 100 : 0, a: `data-a="doc" data-id="${d.id}"` }));
@@ -80,7 +80,7 @@ const VISTAS = {
     return `<section class="portada"><div class="fila"><h1>${e(m.marca)} ${e(m.linea)}</h1>${estado.motos.length > 1 ? `<select id="cambiar" aria-label="Cambiar de moto">${estado.motos.map((x) => `<option value="${e(x.id)}" ${x === m ? 'selected' : ''}>${e(x.placa || x.marca)}</option>`).join('')}</select>` : ''}</div>${dibujo(e(m.placa))}</section>
       <button class="km" data-a="km"><span><b>${n(m.km)} km</b><br>${m.kmFecha ? `Al ${fecha(m.kmFecha)}` : ''}</span><i>Actualizar</i></button>
       <div class="c">${sinGuardar ? '<p class="caja mal">Este navegador no deja guardar los datos aquí. Lo que escribas se pierde al cerrar.</p>' : ''}${estado.ejemplo ? '<div class="caja"><p>Estás viendo datos de ejemplo.</p><button class="b" data-a="borrar-ejemplo">Empezar con mi moto</button></div>' : ''}
-      <h2>${urgentes.length ? 'Atiende primero' : 'Nada urgente por ahora'}</h2>${urgentes.length ? `<ul class="lista">${urgentes.map(f).join('')}</ul>` : '<p class="sub">Actualiza el kilometraje cada semana para que los cálculos sean buenos.</p>'}
+      ${tarjetaInstalar()}<h2>${urgentes.length ? 'Atiende primero' : 'Nada urgente por ahora'}</h2>${urgentes.length ? `<ul class="lista">${urgentes.map(f).join('')}</ul>` : '<p class="sub">Actualiza el kilometraje cada semana para que los cálculos sean buenos.</p>'}
       ${resto.length ? `<h2>Después</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
       <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button></div>${tarjetaAvisos()}</div>`;
   },
@@ -111,7 +111,7 @@ const VISTAS = {
   },
 
   mas: () => `${cabeza('Más')}<div class="c"><ul class="lista">
-    ${enlace('casco', 'Casco', 'Revisa la etiqueta y la norma', 'casco')}${enlace('multa', 'Comparendos', 'Consulta en SIMIT', 'comparendos')}${enlace('gas', 'Gasolina y gastos', 'Consumo y cuánto llevas', 'gastos')}${enlace('moto', 'Mis motos', 'Agrega o cambia datos', 'motos')}${enlace('campana', 'Avisos', 'Vencimientos en tu celular', 'avisos')}${enlace('copia', 'Copia de seguridad', 'Guarda o recupera tus datos', 'copia')}${enlace('version', 'Versiones', `Tienes la ${VERSION}`, 'versiones')}</ul></div>`,
+    ${instalada() ? '' : enlace('copia', 'Instalar en el celular', 'Úsala como cualquier app', 'instalar')}${enlace('casco', 'Casco', 'Revisa la etiqueta y la norma', 'casco')}${enlace('multa', 'Comparendos', 'Consulta en SIMIT', 'comparendos')}${enlace('gas', 'Gasolina y gastos', 'Consumo y cuánto llevas', 'gastos')}${enlace('moto', 'Mis motos', 'Agrega o cambia datos', 'motos')}${enlace('campana', 'Avisos', 'Vencimientos en tu celular', 'avisos')}${enlace('copia', 'Copia de seguridad', 'Guarda o recupera tus datos', 'copia')}${enlace('version', 'Versiones', `Tienes la ${VERSION}`, 'versiones')}</ul></div>`,
 
   casco: () => `${cabeza('Casco', 'Revisa lo que dice la etiqueta contra lo que pide Colombia.')}<div class="c">${estado.cascos.map((c) => { const r = L.revisarCasco(c); return `<div class="caja"><div class="fila"><h3>${e(c.marca)} ${e(c.referencia)}</h3>${ic(r.nivel, r.nivel)}</div><p class="${r.nivel}"><b>${r.titulo}</b></p>${r.puntos.length ? `<ul class="v">${r.puntos.map((p) => `<li>${e(p)}</li>`).join('')}</ul>` : ''}${c.norma === 'ece' && L.leerCodigoECE(c.codigo)?.valido ? `<small>${e(L.leerCodigoECE(c.codigo).motivo)}</small>` : ''}${r.cambio ? `<small>Cambio sugerido: ${fecha(r.cambio)}</small>` : ''}<button class="b s" data-a="casco" data-id="${e(c.id)}">Editar</button></div>`; }).join('')}
     <div class="bs"><button class="b" data-a="casco">Agregar casco</button></div>
@@ -136,10 +136,48 @@ const VISTAS = {
   avisos: () => `${cabeza('Avisos', 'Te aviso 30, 15, 7, 3 y 1 día antes, y el mismo día.')}<div class="c">${tarjetaAvisos(true)}
     <h2>Ponlos también en tu calendario</h2><p>Es la forma más segura: tu calendario avisa aunque no abras esta app. Se crea 15 días antes del vencimiento.</p><ul class="lista">${L.documentos(moto(), estado.piloto).filter((d) => d.fecha && d.dias >= 0).map((d) => `<li><a class="item" target="_blank" rel="noopener" href="${e(calendario(d))}">${ic('campana')}<span><strong>${d.nombre}</strong><small>Vence el ${fecha(d.fecha)}</small></span><span>Agregar</span></a></li>`).join('') || '<li class="sub">Primero ingresa las fechas en Papeles.</li>'}</ul></div>`,
 
+  instalar: () => `${cabeza('Instalar', 'Queda con su ícono y funciona sin internet.')}<div class="c">${instalada() || recienInstalada ? '<div class="caja"><p class="bien"><b>Ya está instalada</b></p><p>Ábrela desde su ícono. Si no lo ves, busca «Mi moto» entre tus aplicaciones.</p></div>' : pasosInstalar()}${moto() ? '' : '<div class="bs"><a class="b s" href="#inicio">Volver</a></div>'}</div>`,
+
   copia: () => `${cabeza('Copia de seguridad', 'Tus datos viven solo en este celular. Si lo cambias o borras el navegador, se pierden sin una copia.')}<div class="c"><div class="bs"><button class="b" data-a="exportar">Guardar copia</button><button class="b s" data-a="importar">Recuperar copia</button></div></div>`,
 
-  versiones: () => `${cabeza('Versiones', `Tienes instalada la ${VERSION}.`)}<div class="c"><div class="bs"><button class="b" data-a="buscar-version">Buscar actualización</button>${instalar ? '<button class="b a" data-a="instalar">Instalar en el celular</button>' : ''}</div><div id="historial"><p class="sub" style="margin-top:16px">Cargando historial…</p></div></div>`,
+  versiones: () => `${cabeza('Versiones', `Tienes instalada la ${VERSION}.`)}<div class="c"><div class="bs"><button class="b" data-a="buscar-version">Buscar actualización</button></div><div id="historial"><p class="sub" style="margin-top:16px">Cargando historial…</p></div></div>`,
 };
+
+// ---------- Instalar ----------
+let recienInstalada = false;
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const enlaceApp = () => new URL('./', location.href).href;
+function navegador() {
+  const u = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(u)) return 'ios';
+  if (/; wv\)|FBAN|FBAV|Instagram/.test(u)) return 'interno'; // Navegador dentro de otra app: no puede instalar.
+  if (/SamsungBrowser/.test(u)) return 'samsung';
+  if (/Firefox/.test(u)) return 'firefox';
+  return /Android/.test(u) ? 'chrome' : 'otro';
+}
+function abrirEnChrome() {
+  const u = new URL(enlaceApp());
+  return `<div class="bs"><a class="b" href="intent://${e(u.host + u.pathname)}#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a><button class="b s" data-a="copiar-enlace">Copiar enlace</button></div>`;
+}
+function pasosInstalar() {
+  if (window.instalable) return '<div class="caja"><p>Tu celular está listo para instalarla.</p><button class="b" data-a="instalar">Instalar ahora</button></div>';
+  const donde = navegador();
+  const pasos = {
+    interno: ['Toca «Abrir en Chrome», aquí abajo.', 'Si no pasa nada, copia el enlace y pégalo en Chrome.', 'En Chrome, toca «Instalar app».'],
+    chrome: ['Toca los tres puntos ⋮, arriba a la derecha.', 'Toca «Instalar app» o «Agregar a pantalla principal».', 'Confirma con «Instalar».'],
+    samsung: ['Toca el menú ☰, abajo a la derecha.', 'Toca «Agregar página a».', 'Elige «Pantalla de inicio».'],
+    firefox: ['Toca los tres puntos ⋮.', 'Toca «Instalar» o «Agregar a pantalla de inicio».'],
+    ios: ['Abre esta página en Safari.', 'Toca el botón de compartir.', 'Toca «Agregar a inicio».'],
+    otro: ['Abre este enlace en Chrome, en tu celular.', 'Toca los tres puntos ⋮ y luego «Instalar app».'],
+  }[donde];
+  const ayuda = donde === 'chrome' || donde === 'samsung' || donde === 'firefox' ? `<div class="caja"><h3>¿No te sale la opción?</h3><p>Puede que estés viendo la página dentro de otra app o en modo incógnito. Ábrela directamente en Chrome.</p>${abrirEnChrome()}</div>` : '';
+  return `<h2>${donde === 'interno' ? 'Ábrela primero en Chrome' : 'Sigue estos pasos'}</h2>${donde === 'interno' ? '<p>La estás viendo dentro de otra app y desde aquí no se puede instalar.</p>' : ''}<ol class="v">${pasos.map((p) => `<li>${p}</li>`).join('')}</ol>${donde === 'interno' ? abrirEnChrome() : donde === 'otro' ? '<div class="bs"><button class="b s" data-a="copiar-enlace">Copiar enlace</button></div>' : ''}${ayuda}<p class="sub" style="margin-top:16px">Instálala antes de escribir tus datos. Si los escribes en otro navegador, no pasan solos.</p>`;
+}
+function tarjetaInstalar() {
+  let luego = false; try { luego = !!localStorage.getItem('instalar-luego'); } catch { /* sin memoria */ }
+  if (instalada() || recienInstalada || luego) return '';
+  return '<div class="caja"><h3>Instálala en tu celular</h3><p>Queda con su ícono y abre sin internet.</p><button class="b a" data-a="instalar">Instalar</button><button class="b s" data-a="instalar-luego">Ahora no</button></div>';
+}
 
 function tarjetaAvisos(completa) {
   const permiso = 'Notification' in window ? Notification.permission : 'no';
@@ -305,7 +343,13 @@ const ACCIONES = {
   },
   'apagar-avisos'() { estado.ajustes.avisos = false; guardar(); },
   async 'probar-aviso'() { const r = await navigator.serviceWorker.ready; r.showNotification('Así se ve un aviso', { body: 'Te llegará antes de cada vencimiento.', icon: 'iconos/icono-192.png', tag: 'prueba' }); },
-  async instalar() { instalar.prompt(); await instalar.userChoice; instalar = null; pintar(); },
+  async instalar() {
+    const p = window.instalable; window.instalable = null;
+    if (!p) { location.hash = 'instalar'; return; }
+    p.prompt(); await p.userChoice; pintar();
+  },
+  'instalar-luego'() { try { localStorage.setItem('instalar-luego', '1'); } catch { /* vuelve a salir la próxima vez */ } pintar(); },
+  async 'copiar-enlace'() { try { await navigator.clipboard.writeText(enlaceApp()); decir('Enlace copiado. Pégalo en Chrome.'); } catch { decir(enlaceApp()); } },
   async 'buscar-version'() {
     decir('Buscando…');
     try { const h = await leerVersiones(); await registro?.update(); decir(mayor(h.version, VERSION) ? `Hay una versión nueva: ${h.version}` : 'Ya tienes la última versión.'); } catch { decir('No pude buscar. Revisa tu conexión.'); }
@@ -332,7 +376,7 @@ let rutaPintada;
 function pintar() {
   const m = moto();
   const pedida = location.hash.slice(1);
-  const ruta = !m ? 'bienvenida' : Object.hasOwn(VISTAS, pedida) && pedida !== 'bienvenida' ? pedida : 'inicio';
+  const ruta = !m ? (pedida === 'instalar' ? 'instalar' : 'bienvenida') : Object.hasOwn(VISTAS, pedida) && pedida !== 'bienvenida' ? pedida : 'inicio';
   $('#vista').innerHTML = VISTAS[ruta](m);
   $('#menu').hidden = !m;
   const activa = MENU.some(([k]) => k === ruta) ? ruta : 'mas';
@@ -369,8 +413,10 @@ document.addEventListener('change', (ev) => {
 addEventListener('hashchange', () => { cerrar(); pintar(); });
 
 // ---------- Instalación, avisos y versiones ----------
-let instalar = null, registro = null, actualizando = false;
-addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); instalar = ev; if (location.hash === '#versiones') pintar(); });
+let registro = null, actualizando = false;
+const repintarLibre = () => { if (!$('#hoja').open && !document.activeElement?.matches('input,select')) pintar(); };
+addEventListener('instalable', repintarLibre);
+addEventListener('appinstalled', () => { window.instalable = null; recienInstalada = true; decir('Instalada. Búscala entre tus aplicaciones.'); pintar(); });
 
 const mayor = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 async function leerVersiones() { const r = await fetch('version.json', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
@@ -401,7 +447,7 @@ async function iniciar() {
       nuevo?.addEventListener('statechange', () => { if (nuevo.state === 'installed' && navigator.serviceWorker.controller) mostrarNueva(); });
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) location.reload(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { registro.update().catch(() => {}); sincronizarAvisos(); if (!$('#hoja').open && !document.activeElement?.matches('input,select')) pintar(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { registro.update().catch(() => {}); sincronizarAvisos(); repintarLibre(); } });
     sincronizarAvisos();
   } catch { /* La app funciona igual, solo que sin modo sin conexión. */ }
 }
