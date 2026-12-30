@@ -59,7 +59,7 @@ export function documentos(moto, piloto, dia = hoy()) {
   };
   agregar('soat', 'SOAT', moto.docs?.soat);
   const t = venceTecno(moto);
-  agregar('tecno', 'Tecnomecánica', t?.fecha, t?.primera ? 'Primera revisión: 2 años después de la matrícula' : '');
+  agregar('tecno', 'Revisión técnico-mecánica', t?.fecha, t?.primera ? 'Primera revisión: 2 años después de la matrícula' : '');
   agregar('licencia', 'Licencia de conducción', piloto?.licencia);
 
   const ano = dia.slice(0, 4);

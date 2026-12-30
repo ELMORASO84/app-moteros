@@ -2,7 +2,7 @@ import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -103,13 +103,16 @@ const VISTAS = {
     const mant = L.mantenimiento(m).filter((s) => s.nivel !== 'nada').map((s) => ({ ...s, peso: s.nivel === 'mal' ? 900 : s.nivel === 'ojo' ? 400 : s.uso, a: `data-a="servicio" data-id="${s.id}"` }));
     const todo = [...docs, ...mant].sort((a, b) => b.peso - a.peso);
     const urgentes = todo.filter((x) => x.nivel === 'mal' || x.nivel === 'ojo');
-    const resto = todo.filter((x) => x.nivel === 'nada' || (x.nivel === 'bien' && x.fecha)).slice(0, 4);
+    // SOAT, técnico-mecánica y licencia siempre salen en Inicio: arriba si urgen, o aquí.
+    const papeles = docs.filter((d) => !urgentes.includes(d) && (d.id !== 'impuesto' || d.nivel === 'nada'));
+    const resto = mant.filter((s) => s.nivel === 'bien').sort((a, b) => b.uso - a.uso).slice(0, 3);
     const f = (x) => fila(x.nivel, x.nombre, x.texto, x.fecha ? fecha(x.fecha) : '', x.a);
     return `<section class="portada"><div class="fila"><h1>${e(m.marca)} ${e(m.linea)}</h1>${estado.motos.length > 1 ? `<select id="cambiar" aria-label="Cambiar de moto">${estado.motos.map((x) => `<option value="${e(x.id)}" ${x === m ? 'selected' : ''}>${e(x.placa || x.marca)}</option>`).join('')}</select>` : ''}</div>${dibujo(e(m.placa))}</section>
       <button class="km" data-a="km"><span><b>${n(m.km)} km</b><br>${m.kmFecha ? `Al ${fecha(m.kmFecha)}` : ''}</span><i>Actualizar</i></button>
       <div class="c">${sinGuardar ? '<p class="caja mal">Este navegador no deja guardar los datos aquí. Lo que escribas se pierde al cerrar.</p>' : ''}${estado.ejemplo ? '<div class="caja"><p>Estás viendo datos de ejemplo.</p><button class="b" data-a="borrar-ejemplo">Empezar con mi moto</button></div>' : ''}
       ${tarjetaInstalar()}<h2>${urgentes.length ? 'Atiende primero' : 'Nada urgente por ahora'}</h2>${urgentes.length ? `<ul class="lista">${urgentes.map(f).join('')}</ul>` : '<p class="sub">Actualiza el kilometraje cada semana para que los cálculos sean buenos.</p>'}
-      ${resto.length ? `<h2>Después</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
+      ${papeles.length ? `<h2>Papeles</h2><ul class="lista">${papeles.map(f).join('')}</ul>` : ''}
+      ${resto.length ? `<h2>Próximos mantenimientos</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
       <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button><a class="b s" href="#reten">Mostrar papeles en un retén</a></div>${tarjetaAvisos()}</div>`;
   },
 
@@ -120,7 +123,7 @@ const VISTAS = {
   },
 
   papeles(m) {
-    return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${L.documentos(m, estado.piloto).map((d) => fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`)).join('')}</ul>
+    return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${L.documentos(m, estado.piloto).map((d) => { const num = d.id === 'impuesto' ? '' : (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}Numero`]; const abajo = [d.id === 'impuesto' ? '' : num ? `N.º ${num}` : 'Falta el número', d.nota].filter(Boolean).join('. '); return fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`, abajo ? `<small class="abajo">${e(abajo)}</small>` : ''); }).join('')}</ul>
       ${tarjetaAvisos()}
       <div class="caja"><h3>¿No sabes las fechas?</h3><p>Consulta tu moto en el RUNT. Pide la placa y el documento del propietario.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b s" href="${ENLACES.runt}" target="_blank" rel="noopener">Consultar mi moto en RUNT</a></div>
       <div class="caja"><h3>Impuesto vehicular</h3><p>${L.pagaImpuesto(m) === false ? `Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan este impuesto. Algunas ciudades cobran aparte la semaforización.` : L.pagaImpuesto(m) ? `Tu moto tiene ${n(m.cc)} c.c., así que sí paga cada año.` : 'Para motos eléctricas la regla es distinta. Confírmala con tu Secretaría de Hacienda.'}</p>${L.pagaImpuesto(m) ? '<button class="b s" data-a="impuesto">Calcular cuánto pago</button>' : ''}</div></div>`;
@@ -293,7 +296,7 @@ function hojaDoc(id) {
   const p = estado.piloto;
   const [nombre, valor, ayuda, etNumero, numero, etOtro, otro, ayudaNumero] = {
     soat: ['SOAT', m.docs.soat, 'Está en la póliza. Dura un año.', 'Número de póliza', m.docs.soatNumero, 'Aseguradora', m.docs.soatOtro, 'Está en la póliza que te mandó la aseguradora.'],
-    tecno: ['Tecnomecánica', m.docs.tecno, 'Las motos la hacen por primera vez a los 2 años de la matrícula y luego cada año. Si aún no la has hecho, deja la fecha vacía.', 'Número del certificado', m.docs.tecnoNumero, 'Centro de diagnóstico', m.docs.tecnoOtro, 'Está en el certificado que te dio el centro de diagnóstico.'],
+    tecno: ['Revisión técnico-mecánica', m.docs.tecno, 'Las motos la hacen por primera vez a los 2 años de la matrícula y luego cada año. Si aún no la has hecho, deja la fecha vacía.', 'Número del certificado', m.docs.tecnoNumero, 'Centro de diagnóstico', m.docs.tecnoOtro, 'Está en el certificado que te dio el centro de diagnóstico.'],
     licencia: ['Licencia de conducción', estado.piloto.licencia, 'Está en la licencia, en la categoría A1 o A2.', 'Número de licencia', p.licenciaNumero, 'Categoría', p.licenciaOtro, 'Está en el frente de la licencia.'],
   }[id];
   abrir(nombre, `<form data-f="doc" data-id="${id}">${campo('numero', etNumero, 'text', numero, 'maxlength="40" autocomplete="off" autocapitalize="characters"', ayudaNumero)}${campo('otro', etOtro, 'text', otro, 'maxlength="40"')}${campo('fecha', 'Fecha de vencimiento', 'date', valor, '', ayuda)}<button class="b">Guardar</button></form>`);

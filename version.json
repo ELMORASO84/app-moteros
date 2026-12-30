@@ -1,6 +1,14 @@
 {
-  "version": "1.3.1",
+  "version": "1.3.2",
   "historial": [
+    {
+      "version": "1.3.2",
+      "fecha": "2026-12-29",
+      "cambios": [
+        "La revisión técnico-mecánica, el SOAT y la licencia siempre salen en Inicio",
+        "Papeles muestra el número guardado o avisa si falta"
+      ]
+    },
     {
       "version": "1.3.1",
       "fecha": "2026-12-29",

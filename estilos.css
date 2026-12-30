@@ -35,6 +35,7 @@ header.t p{opacity:.9;margin-top:6px;max-width:48ch}
 button.item,a.item{cursor:pointer}
 .item strong{display:block;font-weight:700}
 .item>span:nth-of-type(2){color:var(--sub);font-size:14px;text-align:right}
+.item .abajo{grid-column:2/-1;overflow-wrap:anywhere}
 .item .barra{grid-column:2/-1}
 .barra{height:6px;border-radius:3px;background:var(--linea);overflow:hidden}.barra i{display:block;height:100%;background:currentColor}
 .bien{color:var(--bien)}.ojo{color:var(--ojo)}.mal{color:var(--mal)}.nada{color:var(--sub)}
