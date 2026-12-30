@@ -73,7 +73,7 @@ nav a[aria-current]{color:var(--enlace);box-shadow:inset 0 3px 0 currentColor}
 
 dialog{width:min(100%,560px);max-width:none;max-height:92%;margin:auto auto 0;border:0;border-radius:18px 18px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--ink);overflow-y:auto}
 dialog::backdrop{background:#080b1fb0}
-dialog h2{margin:0}dialog .fila{margin-bottom:16px}
+dialog h2{margin:0}dialog .fila{margin-bottom:16px}dialog p+ol+p{margin-top:8px}
 .x{width:44px;height:44px;border:0;border-radius:50%;background:var(--panel);color:inherit;font:700 22px/1 Barlow,sans-serif;cursor:pointer;flex:none}
 #nueva{position:sticky;top:0;z-index:3;background:var(--placa);color:#11152b;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px}
 #nueva>div{max-width:688px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}

@@ -2,7 +2,7 @@ import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
 
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -125,7 +125,7 @@ const VISTAS = {
   papeles(m) {
     return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${L.documentos(m, estado.piloto).map((d) => { const num = d.id === 'impuesto' ? '' : (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}Numero`]; const abajo = [d.id === 'impuesto' ? '' : num ? `N.º ${num}` : 'Falta el número', d.nota].filter(Boolean).join('. '); return fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`, abajo ? `<small class="abajo">${e(abajo)}</small>` : ''); }).join('')}</ul>
       ${tarjetaAvisos()}
-      <div class="caja"><h3>¿No sabes las fechas?</h3><p>Consulta tu moto en el RUNT. Pide la placa y el documento del propietario.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b s" href="${ENLACES.runt}" target="_blank" rel="noopener">Consultar mi moto en RUNT</a></div>
+      <div class="caja"><h3>¿No sabes las fechas?</h3><p>Consulta tu moto en el RUNT. Pide la placa y el documento del propietario.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b s" href="${ENLACES.runt}" data-salir="runt" target="_blank" rel="noopener">Consultar mi moto en RUNT</a></div>
       <div class="caja"><h3>Impuesto vehicular</h3><p>${L.pagaImpuesto(m) === false ? `Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan este impuesto. Algunas ciudades cobran aparte la semaforización.` : L.pagaImpuesto(m) ? `Tu moto tiene ${n(m.cc)} c.c., así que sí paga cada año.` : 'Para motos eléctricas la regla es distinta. Confírmala con tu Secretaría de Hacienda.'}</p>${L.pagaImpuesto(m) ? '<button class="b s" data-a="impuesto">Calcular cuánto pago</button>' : ''}</div></div>`;
   },
 
@@ -135,7 +135,7 @@ const VISTAS = {
     const nombres = { soat: 'Póliza', tecno: 'Certificado', licencia: 'Número' };
     return `${cabeza('Mis papeles')}<div class="c"><div class="caja"><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span><span>${e(m.marca)} ${e(m.linea)}</span></div></div>
       ${docs.map((d) => `<div class="caja"><div class="fila"><h3>${d.nombre}</h3>${ic(d.nivel, d.nivel)}</div>${dato(d, 'Numero') ? `<div><small>${nombres[d.id]}</small><div class="num largo">${e(dato(d, 'Numero'))}</div></div>` : ''}${dato(d, 'Otro') ? `<p>${d.id === 'licencia' ? 'Categoría ' : ''}${e(dato(d, 'Otro'))}</p>` : ''}<p class="${d.nivel}"><b>${d.fecha ? `${d.texto}, ${fecha(d.fecha)}` : 'Falta la fecha de vencimiento'}</b></p><div class="bs">${dato(d, 'Numero') ? `<button class="b s" data-a="copiar-numero" data-id="${d.id}">Copiar número</button>` : ''}<button class="b s" data-a="doc" data-id="${d.id}">${dato(d, 'Numero') ? 'Editar' : 'Ingresar número'}</button></div></div>`).join('')}
-      <div class="caja"><h3>Esto es una ayuda, no el documento</h3><p>Para que valga en el celular, el agente debe verlo en el RUNT en línea. Para el SOAT también sirve el PDF original de la aseguradora. Una foto o un número anotado no bastan.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b" href="${ENLACES.runt}" target="_blank" rel="noopener">Consultar mi moto en RUNT</a><a class="b s" href="${ENLACES.runtInicio}" target="_blank" rel="noopener">Licencia: página principal del RUNT</a><small>En carretera puede no haber señal: lleva los documentos físicos.</small></div></div>`;
+      <div class="caja"><h3>Esto es una ayuda, no el documento</h3><p>Para que valga en el celular, el agente debe verlo en el RUNT en línea. Para el SOAT también sirve el PDF original de la aseguradora. Una foto o un número anotado no bastan.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b" href="${ENLACES.runt}" data-salir="runt" target="_blank" rel="noopener">Consultar mi moto en RUNT</a><a class="b s" href="${ENLACES.runtInicio}" data-salir="runtInicio" target="_blank" rel="noopener">Licencia: página principal del RUNT</a><small>En carretera puede no haber señal: lleva los documentos físicos.</small></div></div>`;
   },
 
   viaje(m) {
@@ -155,10 +155,10 @@ const VISTAS = {
 
   casco: () => `${cabeza('Casco', 'Revisa lo que dice la etiqueta contra lo que pide Colombia.')}<div class="c">${estado.cascos.map((c) => { const r = L.revisarCasco(c); return `<div class="caja"><div class="fila"><h3>${e(c.marca)} ${e(c.referencia)}</h3>${ic(r.nivel, r.nivel)}</div><p class="${r.nivel}"><b>${r.titulo}</b></p>${r.puntos.length ? `<ul class="v">${r.puntos.map((p) => `<li>${e(p)}</li>`).join('')}</ul>` : ''}${c.norma === 'ece' && L.leerCodigoECE(c.codigo)?.valido ? `<small>${e(L.leerCodigoECE(c.codigo).motivo)}</small>` : ''}${r.cambio ? `<small>Cambio sugerido: ${fecha(r.cambio)}</small>` : ''}<button class="b s" data-a="casco" data-id="${e(c.id)}">Editar</button></div>`; }).join('')}
     <div class="bs"><button class="b" data-a="casco">Agregar casco</button></div>
-    <div class="caja"><h3>Confirma que el certificado existe</h3><p>Una etiqueta se puede falsificar y esta revisión no lo detecta. La Superintendencia de Industria y Comercio tiene el registro de certificados: búscalo por la marca o el número que te dé el vendedor.</p><a class="b s" href="${ENLACES.sic}" target="_blank" rel="noopener">Abrir registro de la SIC</a></div>
+    <div class="caja"><h3>Confirma que el certificado existe</h3><p>Una etiqueta se puede falsificar y esta revisión no lo detecta. La Superintendencia de Industria y Comercio tiene el registro de certificados: búscalo por la marca o el número que te dé el vendedor.</p><a class="b s" href="${ENLACES.sic}" data-salir="sic" target="_blank" rel="noopener">Abrir registro de la SIC</a></div>
     <h2>Qué acepta Colombia</h2><ul class="v"><li>ECE 22.05 o 22.06: etiqueta cosida en la correa, con una E y un número.</li><li>DOT FMVSS 218: marcado atrás, en la calcomanía o la pintura.</li><li>NTC 4533, la norma técnica colombiana.</li></ul></div>`,
 
-  comparendos: (m) => `${cabeza('Comparendos', 'SIMIT muestra multas de todo el país con tu cédula o la placa.')}<div class="c"><div class="caja"><p>Copia la placa, abre SIMIT y pégala en la búsqueda.</p><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar</button>' : '<button class="b s" data-a="moto" data-id="1">Agregar placa</button>'}</div><a class="b a" href="${ENLACES.simit}" target="_blank" rel="noopener" data-a="simit">Consultar en SIMIT</a><small>${m.simit ? `Última consulta desde la app: ${fecha(m.simit)}` : 'Aún no has consultado desde la app.'}</small></div>
+  comparendos: (m) => `${cabeza('Comparendos', 'SIMIT muestra multas de todo el país con tu cédula o la placa.')}<div class="c"><div class="caja"><p>Copia la placa, abre SIMIT y pégala en la búsqueda.</p><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar</button>' : '<button class="b s" data-a="moto" data-id="1">Agregar placa</button>'}</div><a class="b a" href="${ENLACES.simit}" data-salir="simit" target="_blank" rel="noopener" data-a="simit">Consultar en SIMIT</a><small>${m.simit ? `Última consulta desde la app: ${fecha(m.simit)}` : 'Aún no has consultado desde la app.'}</small></div>
     <div class="caja"><h3>Cuidado con las estafas</h3><p>No pagues desde enlaces que lleguen por mensaje de texto, correo o WhatsApp. Entra siempre por aquí o escribe la dirección tú mismo.</p></div>
     <div class="caja"><h3>¿Por qué no sale aquí mismo?</h3><p>La consulta se hace en la página oficial. La app no ve ni guarda el resultado.</p></div></div>`,
 
@@ -273,6 +273,14 @@ let temporizador;
 const avisoEl = $('#aviso'); // Se mueve a la hoja abierta para que no quede tapado.
 function decir(t) { const a = avisoEl; ($('#hoja').open ? $('#hoja') : document.body).append(a); a.textContent = t; a.classList.add('v'); clearTimeout(temporizador); temporizador = setTimeout(() => a.classList.remove('v'), 3500); }
 
+// La app instalada abre los enlaces en una ventana propia y Android no deja que la página lo cambie.
+// Por eso se explica cómo pasar a Chrome antes de abrirlos.
+const SITIOS = { runt: 'RUNT', runtInicio: 'RUNT', sic: 'registro de la SIC', simit: 'SIMIT' };
+function hojaSalir(k) {
+  const placa = ['runt', 'simit'].includes(k) && moto()?.placa;
+  abrir(`Abrir ${SITIOS[k]}`, `${placa ? `<div class="fila"><span class="placa">${e(placa)}</span><button class="b s" data-a="copiar-placa">Copiar placa</button></div>` : ''}<p>Se abre en una ventana dentro de la app. Si no te deja llenar los datos, pásala a Chrome:</p><ol class="v"><li>Toca <b>Abrir</b>.</li><li>Toca los tres puntos ⋮, arriba a la derecha.</li><li>Toca <b>Abrir en Chrome</b>.</li></ol><p>También puedes copiar el enlace y pegarlo en Chrome.</p>
+    <div class="bs"><a class="b" href="${ENLACES[k]}" target="_blank" rel="noopener" ${k === 'simit' ? 'data-a="simit"' : ''}>Abrir</a><button class="b s" data-a="copiar-sitio" data-id="${k}">Copiar enlace</button></div>`);
+}
 function hojaMoto(m) {
   abrir(m ? 'Editar moto' : 'Tu moto', `<form data-f="moto" data-id="${e(m?.id || '')}"><div class="par">${campo('marca', 'Marca', 'text', m?.marca, 'required maxlength="24" placeholder="Yamaha"')}${campo('linea', 'Línea', 'text', m?.linea, 'maxlength="24" placeholder="FZ 25"')}</div>
     <div class="par">${campo('placa', 'Placa', 'text', m?.placa, 'maxlength="7" autocapitalize="characters" placeholder="ABC12D"')}${campo('cc', 'Cilindraje (c.c.)', 'number', m?.cc, `${ENTERO} max="3000" placeholder="150"`)}</div>${casilla('electrica', 'Es eléctrica', m?.electrica)}
@@ -387,6 +395,11 @@ const ACCIONES = {
   },
   async 'copiar-placa'() { try { await navigator.clipboard.writeText(moto().placa); decir('Placa copiada'); } catch { decir(`Tu placa es ${moto().placa}`); } },
   async 'copiar-numero'(id) { const t = (id === 'licencia' ? estado.piloto : moto().docs)[`${id}Numero`]; try { await navigator.clipboard.writeText(t); decir('Número copiado'); } catch { decir(t); } },
+  async 'copiar-sitio'(id) {
+    if (id === 'simit') moto().simit = L.hoy();
+    try { await navigator.clipboard.writeText(ENLACES[id]); decir('Enlace copiado. Ábrelo en Chrome.'); } catch { abrir('Copia este enlace', `<textarea readonly rows="4">${e(ENLACES[id])}</textarea>`); }
+    if (id === 'simit') guardar();
+  },
   simit() { moto().simit = L.hoy(); setTimeout(guardar, 300); },
   ejemplo() { estado = ejemplo(); location.hash = 'inicio'; guardar(); },
   'borrar-ejemplo'() { cerrar(); estado = vacio(); guardar(); hojaMoto(); },
@@ -485,6 +498,8 @@ async function pintarHistorial() {
 
 document.addEventListener('click', (ev) => {
   if (ev.target === $('#hoja')) { if (!$('#hoja form')) cerrar(); return; }
+  const salir = ev.target.closest('[data-salir]');
+  if (salir && instalada()) { ev.preventDefault(); hojaSalir(salir.dataset.salir); return; }
   const b = ev.target.closest('[data-a]');
   if (b) ACCIONES[b.dataset.a]?.(b.dataset.id);
 });
