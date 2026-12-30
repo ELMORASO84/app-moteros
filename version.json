@@ -1,0 +1,18 @@
+{
+  "version": "1.0.0",
+  "historial": [
+    {
+      "version": "1.0.0",
+      "fecha": "2026-12-29",
+      "cambios": [
+        "Garaje con una o varias motos y su kilometraje",
+        "Aceite, pastillas, cadena, llantas y otros mantenimientos",
+        "SOAT, tecnomecánica, licencia e impuesto con avisos",
+        "Revisión de papeles y moto antes de un viaje",
+        "Revisión de la etiqueta del casco",
+        "Accesos a SIMIT, RUNT y SIC",
+        "Gasolina, gastos y copia de seguridad"
+      ]
+    }
+  ]
+}

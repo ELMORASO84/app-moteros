@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import * as L from '../logica.js';
+const H = '2026-12-29';
+const M = (x = {}) => ({ id: 'm', marca: 'X', cc: 150, km: 10000, docs: {}, servicios: [], intervalos: {}, tanqueadas: [], ...x });
+
+test('fechas: fin de mes, bisiesto y cambio de año', () => {
+  assert.equal(L.sumarMeses('2026-08-31', 6), '2027-02-28');
+  assert.equal(L.sumarMeses('2024-02-29', 24), '2026-02-28');
+  assert.equal(L.sumarDias(H, 5), '2027-01-03');
+  assert.equal(L.diasEntre(H, '2027-01-01'), 3);
+});
+test('tecnomecánica: primera a los 2 años, luego manda la fecha escrita', () => {
+  assert.equal(L.venceTecno(M({ matricula: '2025-03-10' })).fecha, '2027-03-10');
+  assert.equal(L.venceTecno(M({ matricula: '2020-03-10', docs: { tecno: '2027-05-01' } })).fecha, '2027-05-01');
+});
+test('impuesto: solo más de 125 c.c.', () => {
+  assert.equal(L.pagaImpuesto(M({ cc: 125 })), false);
+  assert.equal(L.pagaImpuesto(M({ cc: 126 })), true);
+  assert.equal(L.pagaImpuesto(M({ cc: 0, electrica: true })), null);
+  assert.equal(L.calcularImpuesto(12000000), 180000);
+  const pagado = L.documentos(M({ docs: { impuestoPagado: '2026' } }), {}, H).find((d) => d.id === 'impuesto');
+  assert.equal(pagado.nivel, 'bien');
+  assert.equal(L.documentos(M({ docs: { impuestoPagado: '2026' } }), {}, '2027-01-01').find((d) => d.id === 'impuesto').nivel, 'nada');
+});
+test('mantenimiento por km y por tiempo, el que llegue primero', () => {
+  const aceite = (s, km = 10000) => L.mantenimiento(M({ km, servicios: [{ tipo: 'aceite', ...s }] }), H)[0];
+  assert.equal(aceite({ km: 9000, fecha: '2026-12-01' }).nivel, 'bien');
+  assert.equal(aceite({ km: 7300, fecha: '2026-12-01' }).nivel, 'ojo');
+  assert.equal(aceite({ km: 7000, fecha: '2026-12-01' }).nivel, 'mal');
+  assert.match(aceite({ km: 9900, fecha: '2026-01-01' }).texto, /Pasado por .* días/);
+  assert.equal(L.mantenimiento(M({ electrica: true })).some((s) => s.id === 'aceite'), false);
+});
+test('código ECE', () => {
+  for (const c of ['E9 051234/P-56789', 'E11 061234/P/J-12', 'E3 0512345 NP', 'e4-05-1234'])assert.equal(L.leerCodigoECE(c).valido, true, c);
+  assert.match(L.leerCodigoECE('E9 051234/P-56789').motivo, /España.*22\.05.*mentón/);
+  assert.match(L.leerCodigoECE('E11 061234/J-12').motivo, /Reino Unido.*22\.06/);
+  assert.match(L.leerCodigoECE('E9 041234').motivo, /serie 04/);
+  assert.equal(L.leerCodigoECE('hola').valido, false);
+  assert.equal(L.leerCodigoECE('9 051234').valido, false);
+});
+test('casco: golpe y falta de norma lo descartan', () => {
+  const et = Object.fromEntries(L.ETIQUETA.map(([k]) => [k, true]));
+  const ok = { norma: 'dot', fabricacion: '2025-01-01', etiqueta: et };
+  assert.equal(L.revisarCasco(ok, H).nivel, 'bien');
+  assert.equal(L.revisarCasco({ ...ok, golpe: true }, H).nivel, 'mal');
+  assert.equal(L.revisarCasco({ ...ok, norma: 'ninguna' }, H).nivel, 'mal');
+  assert.equal(L.revisarCasco({ ...ok, fabricacion: '2020-01-01' }, H).nivel, 'ojo');
+});
+test('viaje: el SOAT debe cubrir hasta el regreso', () => {
+  const m = M({ docs: { soat: '2027-01-05', tecno: '2027-12-01' } });
+  const soat = (regreso) => L.revisarViaje({ salida: '2027-01-02', regreso, km: 100 }, m, { licencia: '2030-01-01' }, [], H).puntos.find((p) => p.id === 'soat').nivel;
+  assert.equal(soat('2027-01-05'), 'ojo'); assert.equal(soat('2027-01-06'), 'mal');
+  const r = L.revisarViaje({ salida: H, regreso: H }, M(), {}, [], H);
+  assert.equal(r.puntos.find((p) => p.id === 'soat').texto, 'Ingresa la fecha de vencimiento');
+});
+test('avisos y consumo', () => {
+  const e = { motos: [M({ placa: 'ABC12D', docs: { soat: '2027-01-05' } })], piloto: { licencia: '2027-02-01' } };
+  assert.deepEqual(L.fechasParaAvisar(e, H).map((x) => x.titulo), ['SOAT de ABC12D', 'Licencia de conducción']);
+  assert.equal(L.consumo([{ km: 100, galones: 3 }, { km: 400, galones: 3 }]), 100);
+  assert.equal(L.consumo([]), null);
+});
+test('la versión coincide en todos los archivos y no falta ninguno', () => {
+  const leer = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const v = JSON.parse(leer('version.json'));
+  const de = (f) => leer(f).match(/const VERSION = '([^']+)'/)[1];
+  assert.equal(de('sw.js'), v.version); assert.equal(de('app.js'), v.version); assert.equal(v.historial[0].version, v.version);
+  const lista = leer('sw.js').match(/ARCHIVOS = \[([\s\S]*?)\]/)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1));
+  for (const f of lista) assert.ok(existsSync(new URL(`../${f}`, import.meta.url)), f);
+});

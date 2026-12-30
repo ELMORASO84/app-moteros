@@ -1,0 +1,408 @@
+import * as L from './logica.js';
+import { dibujo } from './moto.js';
+
+const VERSION = '1.0.0';
+const CLAVE = 'mi-moto-al-dia';
+const $ = (s, r = document) => r.querySelector(s);
+const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const n = (x) => Number(x || 0).toLocaleString('es-CO');
+const pesos = (x) => `$${n(Math.round(x))}`;
+const fecha = (t) => (t ? L.aFecha(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+const ENLACES = {
+  simit: 'https://www.fcm.org.co/simit/',
+  runt: 'https://www.runt.gov.co/',
+  sic: 'https://sicerco.sic.gov.co/sicerco/index.xhtml?faces-redirect=true',
+};
+const EQUIPAJE = ['Cédula, licencia y tarjeta de propiedad', 'Impermeable', 'Guantes y chaqueta', 'Herramienta básica', 'Kit de despinche', 'Presión de llantas', 'Luces, direccionales y pito', 'Cargador o batería externa', 'Botiquín y agua', 'Alguien sabe mi ruta'];
+
+// ---------- Datos ----------
+const vacio = () => ({ v: 1, motos: [], actual: null, piloto: {}, cascos: [], viaje: null, ajustes: {} });
+let estado = vacio();
+let sinGuardar = false;
+function normalizar(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.motos)) throw new Error('formato');
+  const r = { ...vacio(), ...d };
+  r.motos = r.motos.map((m) => ({ servicios: [], tanqueadas: [], docs: {}, intervalos: {}, ...m, km: Number(m.km) || 0 }));
+  if (!Array.isArray(r.cascos)) r.cascos = [];
+  if (!r.motos.some((m) => m.id === r.actual)) r.actual = r.motos[0]?.id ?? null;
+  return r;
+}
+try { const g = localStorage.getItem(CLAVE); if (g) estado = normalizar(JSON.parse(g)); } catch { sinGuardar = true; }
+
+function guardar() {
+  try { localStorage.setItem(CLAVE, JSON.stringify(estado)); sinGuardar = false; } catch { sinGuardar = true; }
+  pintar();
+  sincronizarAvisos();
+}
+const moto = () => estado.motos.find((m) => m.id === estado.actual);
+
+// ---------- Íconos ----------
+const TRAZOS = {
+  bien: '<circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-7"/>',
+  ojo: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 17.6v.4"/>',
+  mal: '<circle cx="12" cy="12" r="10"/><path d="m8 8 8 8M16 8l-8 8"/>',
+  nada: '<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/><path d="M12 8v8M8 12h8"/>',
+  inicio: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 11h6l3.5 5.5M15 11l-1.5-4H17M7 9h4"/>',
+  taller: '<path d="M14 7a4 4 0 0 1 5-4l-2.5 3L18 8l3-2.5a4 4 0 0 1-5.500 5L8 18.500 5.500 16z"/>',
+  papeles: '<path d="M6 2h8l4 4v16H6zM9 11h6M9 15h6"/>',
+  viaje: '<path d="M9 22 11 2M15 22 13 2M12 6v2M12 12v2M12 18v2M3 22 8 2M21 22 16 2"/>',
+  mas: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  casco: '<path d="M3 15a9 9 0 0 1 18-2v3h-9l-2 4H6a3 3 0 0 1-3-3zM12 16l1-5h8"/>',
+  multa: '<path d="M5 2h14v20l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/>',
+  gas: '<path d="M4 21V4h10v17M2 21h14M7 8h4M14 11h3v6a2 2 0 0 0 4 0V9l-3-3"/>',
+  impuesto: '<circle cx="12" cy="12" r="10"/><path d="M15 8.500c-4-2-6 0-5 2s5 1 5 3.500-3 3-6 1.500M12 5v14"/>',
+  campana: '<path d="M5 17V11a7 7 0 0 1 14 0v6l2 1H3zM10 21h4"/>',
+  copia: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+  version: '<path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5"/>',
+  moto: '<path d="M3 21V9l9-6 9 6v12M8 21v-8h8v8"/>',
+};
+const ic = (k, cl = '') => `<svg class="ic ${cl}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TRAZOS[k]}</svg>`;
+const fila = (nivel, titulo, texto, derecha, datos, extra = '') =>
+  `<li><button class="item" ${datos}>${ic(nivel, nivel)}<span><strong>${e(titulo)}</strong><em class="${nivel}">${e(texto)}</em></span><span>${derecha}</span>${extra}</button></li>`;
+const cabeza = (t, p = '') => `<header class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</header>`;
+const enlace = (icono, titulo, texto, ruta) => `<li><a class="item" href="#${ruta}">${ic(icono)}<span><strong>${titulo}</strong><small>${texto}</small></span><span>Abrir</span></a></li>`;
+
+// ---------- Pantallas ----------
+const VISTAS = {
+  bienvenida: () => `<section class="portada"><h1>Tu moto al día, sin sorpresas</h1>${dibujo('')}</section>
+    <div class="c"><h2>Empieza por tu moto</h2><p>Con el kilometraje y las fechas, la app te dice qué toca y qué se vence. Todo queda guardado en este celular.</p>
+    <div class="bs"><button class="b" data-a="moto">Agregar mi moto</button><button class="b s" data-a="ejemplo">Ver con datos de ejemplo</button><button class="b s" data-a="importar">Recuperar una copia</button></div></div>`,
+
+  inicio(m) {
+    const docs = L.documentos(m, estado.piloto).map((d) => ({ ...d, peso: d.nivel === 'mal' ? 1000 - d.dias : d.nivel === 'ojo' ? 500 - d.dias : d.nivel === 'nada' ? 100 : 0, a: `data-a="doc" data-id="${d.id}"` }));
+    const mant = L.mantenimiento(m).filter((s) => s.nivel !== 'nada').map((s) => ({ ...s, peso: s.nivel === 'mal' ? 900 : s.nivel === 'ojo' ? 400 : s.uso, a: `data-a="servicio" data-id="${s.id}"` }));
+    const todo = [...docs, ...mant].sort((a, b) => b.peso - a.peso);
+    const urgentes = todo.filter((x) => x.nivel === 'mal' || x.nivel === 'ojo');
+    const resto = todo.filter((x) => x.nivel === 'nada' || (x.nivel === 'bien' && x.fecha)).slice(0, 4);
+    const f = (x) => fila(x.nivel, x.nombre, x.texto, x.fecha ? fecha(x.fecha) : '', x.a);
+    return `<section class="portada"><div class="fila"><h1>${e(m.marca)} ${e(m.linea)}</h1>${estado.motos.length > 1 ? `<select id="cambiar" aria-label="Cambiar de moto">${estado.motos.map((x) => `<option value="${e(x.id)}" ${x === m ? 'selected' : ''}>${e(x.placa || x.marca)}</option>`).join('')}</select>` : ''}</div>${dibujo(e(m.placa))}</section>
+      <button class="km" data-a="km"><span><b>${n(m.km)} km</b><br>${m.kmFecha ? `Al ${fecha(m.kmFecha)}` : ''}</span><i>Actualizar</i></button>
+      <div class="c">${sinGuardar ? '<p class="caja mal">Este navegador no deja guardar los datos aquí. Lo que escribas se pierde al cerrar.</p>' : ''}${estado.ejemplo ? '<div class="caja"><p>Estás viendo datos de ejemplo.</p><button class="b" data-a="borrar-ejemplo">Empezar con mi moto</button></div>' : ''}
+      <h2>${urgentes.length ? 'Atiende primero' : 'Nada urgente por ahora'}</h2>${urgentes.length ? `<ul class="lista">${urgentes.map(f).join('')}</ul>` : '<p class="sub">Actualiza el kilometraje cada semana para que los cálculos sean buenos.</p>'}
+      ${resto.length ? `<h2>Después</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
+      <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button></div>${tarjetaAvisos()}</div>`;
+  },
+
+  taller(m) {
+    const hist = [...m.servicios].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.km - a.km);
+    return `${cabeza('Mantenimiento', 'Los intervalos son una guía. Toca uno para poner los de tu manual.')}<div class="c"><ul class="lista">${L.mantenimiento(m).map((s) => fila(s.nivel, s.nombre, s.texto, s.ultimo ? `${n(s.ultimo.km)} km` : 'Anotar', `data-a="servicio" data-id="${s.id}"`, s.ultimo ? `<span class="barra ${s.nivel}"><i style="width:${Math.min(100, s.uso * 100)}%"></i></span>` : '')).join('')}</ul>
+      <h2>Historial</h2>${hist.length ? `<ul class="lista">${hist.map((h) => `<li><button class="item" data-a="ver-servicio" data-id="${e(h.id)}">${ic('taller')}<span><strong>${e(L.SERVICIOS.find((s) => s.id === h.tipo)?.nombre || h.tipo)}</strong><small>${fecha(h.fecha)}, ${n(h.km)} km${h.taller ? `, ${e(h.taller)}` : ''}</small></span><span>${h.costo ? pesos(h.costo) : ''}</span></button></li>`).join('')}</ul>` : '<p class="sub">Aún no has anotado mantenimientos.</p>'}</div>`;
+  },
+
+  papeles(m) {
+    return `${cabeza('Papeles', 'Escribe cuándo vence cada uno y la app hace la cuenta.')}<div class="c"><ul class="lista">${L.documentos(m, estado.piloto).map((d) => fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`)).join('')}</ul>
+      ${tarjetaAvisos()}
+      <div class="caja"><h3>¿No sabes las fechas?</h3><p>En el RUNT, busca «Consulta de vehículos por placa». Pide la placa y el documento del propietario.</p><a class="b s" href="${ENLACES.runt}" target="_blank" rel="noopener">Abrir RUNT</a></div>
+      <div class="caja"><h3>Impuesto vehicular</h3><p>${L.pagaImpuesto(m) === false ? `Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan este impuesto. Algunas ciudades cobran aparte la semaforización.` : L.pagaImpuesto(m) ? `Tu moto tiene ${n(m.cc)} c.c., así que sí paga cada año.` : 'Para motos eléctricas la regla es distinta. Confírmala con tu Secretaría de Hacienda.'}</p>${L.pagaImpuesto(m) ? '<button class="b s" data-a="impuesto">Calcular cuánto pago</button>' : ''}</div></div>`;
+  },
+
+  viaje(m) {
+    const v = estado.viaje;
+    if (!v) return `${cabeza('¿Vas a viajar?', 'Dime a dónde y cuándo. Reviso si los papeles te cubren hasta el regreso y si la moto aguanta los kilómetros.')}<div class="c">${formViaje({})}</div>`;
+    const r = L.revisarViaje(v, m, estado.piloto, estado.cascos);
+    const t = { bien: ['Listo para salir', 'Papeles, moto y casco están al día.'], ojo: ['Puedes salir, pero revisa', `Hay ${r.ojo} ${r.ojo === 1 ? 'punto' : 'puntos'} por mirar.`], mal: ['Todavía no salgas', `Hay ${r.mal} ${r.mal === 1 ? 'cosa' : 'cosas'} por resolver.`] }[r.nivel];
+    return `${cabeza(e(v.destino), `${fecha(v.salida)} a ${fecha(v.regreso)}${v.km ? `, ${n(v.km)} km en total` : ''}`)}<div class="c"><div class="dictamen ${r.nivel}"><h2>${t[0]}</h2><p>${t[1]}</p></div>
+      <ul class="lista">${[...r.puntos].sort((a, b) => 'mal ojo bien'.indexOf(a.nivel) - 'mal ojo bien'.indexOf(b.nivel)).map((p) => fila(p.nivel, p.nombre, p.texto, p.nivel === 'bien' ? '' : 'Resolver', `data-a="${p.ir}" data-id="${p.id}"`)).join('')}</ul>
+      <h2>Antes de prender</h2>${EQUIPAJE.map((x, i) => `<label class="ck"><input type="checkbox" id="eq${i}" data-equipo="${i}" ${v.listo?.[i] ? 'checked' : ''}><span>${x}</span></label>`).join('')}
+      <div class="caja"><h3>En carretera</h3><p>Emergencias: <a href="tel:123"><b>123</b></a><br>Ayuda y estado de las vías: <a href="tel:%23767"><b>#767</b></a></p></div>
+      <div class="bs"><button class="b s" data-a="editar-viaje">Cambiar viaje</button><button class="b p" data-a="fin-viaje">Terminar viaje</button></div></div>`;
+  },
+
+  mas: () => `${cabeza('Más')}<div class="c"><ul class="lista">
+    ${enlace('casco', 'Casco', 'Revisa la etiqueta y la norma', 'casco')}${enlace('multa', 'Comparendos', 'Consulta en SIMIT', 'comparendos')}${enlace('gas', 'Gasolina y gastos', 'Consumo y cuánto llevas', 'gastos')}${enlace('moto', 'Mis motos', 'Agrega o cambia datos', 'motos')}${enlace('campana', 'Avisos', 'Vencimientos en tu celular', 'avisos')}${enlace('copia', 'Copia de seguridad', 'Guarda o recupera tus datos', 'copia')}${enlace('version', 'Versiones', `Tienes la ${VERSION}`, 'versiones')}</ul></div>`,
+
+  casco: () => `${cabeza('Casco', 'Revisa lo que dice la etiqueta contra lo que pide Colombia.')}<div class="c">${estado.cascos.map((c) => { const r = L.revisarCasco(c); return `<div class="caja"><div class="fila"><h3>${e(c.marca)} ${e(c.referencia)}</h3>${ic(r.nivel, r.nivel)}</div><p class="${r.nivel}"><b>${r.titulo}</b></p>${r.puntos.length ? `<ul class="v">${r.puntos.map((p) => `<li>${e(p)}</li>`).join('')}</ul>` : ''}${c.norma === 'ece' && L.leerCodigoECE(c.codigo)?.valido ? `<small>${e(L.leerCodigoECE(c.codigo).motivo)}</small>` : ''}${r.cambio ? `<small>Cambio sugerido: ${fecha(r.cambio)}</small>` : ''}<button class="b s" data-a="casco" data-id="${e(c.id)}">Editar</button></div>`; }).join('')}
+    <div class="bs"><button class="b" data-a="casco">Agregar casco</button></div>
+    <div class="caja"><h3>Confirma que el certificado existe</h3><p>Una etiqueta se puede falsificar y esta revisión no lo detecta. La Superintendencia de Industria y Comercio tiene el registro de certificados: búscalo por la marca o el número que te dé el vendedor.</p><a class="b s" href="${ENLACES.sic}" target="_blank" rel="noopener">Abrir registro de la SIC</a></div>
+    <h2>Qué acepta Colombia</h2><ul class="v"><li>ECE 22.05 o 22.06: etiqueta cosida en la correa, con una E y un número.</li><li>DOT FMVSS 218: marcado atrás, en la calcomanía o la pintura.</li><li>NTC 4533, la norma técnica colombiana.</li></ul></div>`,
+
+  comparendos: (m) => `${cabeza('Comparendos', 'SIMIT muestra multas de todo el país con tu cédula o la placa.')}<div class="c"><div class="caja"><p>Copia la placa, abre SIMIT y pégala en la búsqueda.</p><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar</button>' : '<button class="b s" data-a="moto" data-id="1">Agregar placa</button>'}</div><a class="b a" href="${ENLACES.simit}" target="_blank" rel="noopener" data-a="simit">Consultar en SIMIT</a><small>${m.simit ? `Última consulta desde la app: ${fecha(m.simit)}` : 'Aún no has consultado desde la app.'}</small></div>
+    <div class="caja"><h3>Cuidado con las estafas</h3><p>No pagues desde enlaces que lleguen por mensaje de texto, correo o WhatsApp. Entra siempre por aquí o escribe la dirección tú mismo.</p></div>
+    <div class="caja"><h3>¿Por qué no sale aquí mismo?</h3><p>La consulta se hace en la página oficial. La app no ve ni guarda el resultado.</p></div></div>`,
+
+  gastos(m) {
+    const ano = L.hoy().slice(0, 4);
+    const suma = (l, k) => l.filter((x) => x.fecha.startsWith(ano)).reduce((s, x) => s + (Number(x[k]) || 0), 0);
+    const c = L.consumo(m.tanqueadas);
+    return `${cabeza('Gasolina y gastos')}<div class="c"><div class="caja dosn"><div><div class="num">${pesos(suma(m.tanqueadas, 'valor'))}</div><small>Gasolina en ${ano}</small></div><div><div class="num">${pesos(suma(m.servicios, 'costo'))}</div><small>Taller en ${ano}</small></div><div><div class="num">${c ? c.toFixed(1).replace('.', ',') : 'Sin dato'}</div><small>km por galón</small></div></div>
+      <div class="bs"><button class="b" data-a="tanqueo">Anotar tanqueo</button></div><p class="sub" style="margin-top:12px">Para que el consumo sea real, llena el tanque cada vez que anotes.</p>
+      <h2>Tanqueos</h2>${m.tanqueadas.length ? `<ul class="lista">${[...m.tanqueadas].sort((a, b) => b.km - a.km).map((t) => `<li><button class="item" data-a="tanqueo" data-id="${e(t.id)}">${ic('gas')}<span><strong>${e(String(t.galones).replace('.', ','))} galones</strong><small>${fecha(t.fecha)}, ${n(t.km)} km</small></span><span>${pesos(t.valor)}</span></button></li>`).join('')}</ul>` : '<p class="sub">Aún no hay tanqueos.</p>'}</div>`;
+  },
+
+  motos: () => `${cabeza('Mis motos')}<div class="c"><ul class="lista">${estado.motos.map((m) => `<li><button class="item" data-a="moto" data-id="${e(m.id)}">${ic('inicio')}<span><strong>${e(m.marca)} ${e(m.linea)}</strong><small>${e(m.placa || 'Sin placa')}, ${m.electrica ? 'eléctrica' : `${n(m.cc)} c.c.`}</small></span><span>Editar</span></button></li>`).join('')}</ul><div class="bs"><button class="b" data-a="moto">Agregar otra moto</button></div></div>`,
+
+  avisos: () => `${cabeza('Avisos', 'Te aviso 30, 15, 7, 3 y 1 día antes, y el mismo día.')}<div class="c">${tarjetaAvisos(true)}
+    <h2>Ponlos también en tu calendario</h2><p>Es la forma más segura: tu calendario avisa aunque no abras esta app. Se crea 15 días antes del vencimiento.</p><ul class="lista">${L.documentos(moto(), estado.piloto).filter((d) => d.fecha && d.dias >= 0).map((d) => `<li><a class="item" target="_blank" rel="noopener" href="${e(calendario(d))}">${ic('campana')}<span><strong>${d.nombre}</strong><small>Vence el ${fecha(d.fecha)}</small></span><span>Agregar</span></a></li>`).join('') || '<li class="sub">Primero ingresa las fechas en Papeles.</li>'}</ul></div>`,
+
+  copia: () => `${cabeza('Copia de seguridad', 'Tus datos viven solo en este celular. Si lo cambias o borras el navegador, se pierden sin una copia.')}<div class="c"><div class="bs"><button class="b" data-a="exportar">Guardar copia</button><button class="b s" data-a="importar">Recuperar copia</button></div></div>`,
+
+  versiones: () => `${cabeza('Versiones', `Tienes instalada la ${VERSION}.`)}<div class="c"><div class="bs"><button class="b" data-a="buscar-version">Buscar actualización</button>${instalar ? '<button class="b a" data-a="instalar">Instalar en el celular</button>' : ''}</div><div id="historial"><p class="sub" style="margin-top:16px">Cargando historial…</p></div></div>`,
+};
+
+function tarjetaAvisos(completa) {
+  const permiso = 'Notification' in window ? Notification.permission : 'no';
+  if (permiso === 'granted' && estado.ajustes.avisos) return completa ? '<div class="caja"><p class="bien"><b>Los avisos están activos</b></p><p>El celular decide cuándo revisar en segundo plano y puede dejar de hacerlo si pasas mucho sin abrir la app. Ábrela cada semana.</p><div class="bs"><button class="b s" data-a="probar-aviso">Probar aviso</button><button class="b s" data-a="apagar-avisos">Apagar</button></div></div>' : '';
+  if (permiso === 'denied') return completa ? '<div class="caja"><p class="mal"><b>El celular tiene bloqueados los avisos</b></p><p>Actívalos en los ajustes del sitio, en la sección de notificaciones.</p></div>' : '';
+  if (permiso === 'no' || !('serviceWorker' in navigator)) return completa ? '<div class="caja"><p>Este navegador no permite avisos. En Android usa Chrome e instala la app.</p></div>' : '';
+  return '<div class="caja"><h3>Que no se te pase el SOAT</h3><p>Recibe un aviso antes de cada vencimiento.</p><button class="b" data-a="activar-avisos">Activar avisos</button></div>';
+}
+function calendario(d) {
+  const limite = L.sumarDias(d.fecha, -15);
+  const dia = limite > L.hoy() ? limite : L.hoy();
+  const c = (t) => t.replaceAll('-', '');
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: `Renovar ${d.nombre} de la moto`, dates: `${c(dia)}/${c(L.sumarDias(dia, 1))}`, details: `Vence el ${fecha(d.fecha)}.` })}`;
+}
+
+// ---------- Formularios ----------
+const campo = (id, texto, tipo = 'text', valor = '', extra = '', ayuda = '') => `<label for="${id}">${texto}<input id="${id}" name="${id}" type="${tipo}" value="${e(valor)}" ${extra}>${ayuda ? `<small>${ayuda}</small>` : ''}</label>`;
+const casilla = (id, texto, si) => `<label class="ck" for="${id}"><input id="${id}" name="${id}" type="checkbox" ${si ? 'checked' : ''}><span>${texto}</span></label>`;
+const ENTERO = 'inputmode="numeric" min="0" step="1"';
+const formViaje = (v) => `<form data-f="viaje" style="margin-top:20px">${campo('destino', '¿A dónde vas?', 'text', v.destino, 'required maxlength="60"')}<div class="par">${campo('salida', 'Sales', 'date', v.salida || L.hoy(), 'required')}${campo('regreso', 'Regresas', 'date', v.regreso, 'required')}</div>${campo('km', 'Kilómetros, ida y vuelta', 'number', v.km, ENTERO)}<button class="b">Revisar viaje</button></form>`;
+
+let borrarPendiente = null;
+function abrir(titulo, cuerpo, borrar) {
+  borrarPendiente = borrar || null;
+  const h = $('#hoja');
+  h.innerHTML = `<div class="fila"><h2 id="hoja-titulo">${titulo}</h2><button class="x" data-a="cerrar" aria-label="Cerrar">×</button></div>${cuerpo}${borrar ? '<div class="bs"><button class="b p" data-a="borrar">Eliminar</button></div>' : ''}`;
+  if (!h.open) h.showModal();
+}
+const cerrar = () => $('#hoja').open && $('#hoja').close();
+let temporizador;
+function decir(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('v'); clearTimeout(temporizador); temporizador = setTimeout(() => a.classList.remove('v'), 3500); }
+
+function hojaMoto(m) {
+  abrir(m ? 'Editar moto' : 'Tu moto', `<form data-f="moto" data-id="${e(m?.id || '')}"><div class="par">${campo('marca', 'Marca', 'text', m?.marca, 'required maxlength="24" placeholder="Yamaha"')}${campo('linea', 'Línea', 'text', m?.linea, 'maxlength="24" placeholder="FZ 25"')}</div>
+    <div class="par">${campo('placa', 'Placa', 'text', m?.placa, 'maxlength="7" autocapitalize="characters" placeholder="ABC12D"')}${campo('cc', 'Cilindraje (c.c.)', 'number', m?.cc, `${ENTERO} max="3000" placeholder="150"`)}</div>${casilla('electrica', 'Es eléctrica', m?.electrica)}
+    ${campo('km', 'Kilometraje actual', 'number', m?.km, `${ENTERO} required`)}${campo('matricula', 'Fecha de matrícula', 'date', m?.matricula, `max="${L.hoy()}"`, 'Está en la tarjeta de propiedad. Sirve para saber cuándo toca la primera tecnomecánica.')}<button class="b">Guardar</button></form>`,
+  m && (() => { estado.motos = estado.motos.filter((x) => x !== m); estado.actual = estado.motos[0]?.id ?? null; }));
+}
+function hojaServicio(tipo, s) {
+  const m = moto(); const t = s?.tipo || tipo || 'aceite';
+  const regla = L.mantenimiento(m).find((x) => x.id === t)?.regla || { km: 0, meses: 0 };
+  abrir(s ? 'Editar mantenimiento' : 'Anotar mantenimiento', `<form data-f="servicio" data-id="${e(s?.id || '')}"><label for="tipo">¿Qué hiciste?<select id="tipo" name="tipo">${L.serviciosDe(m).map((x) => `<option value="${x.id}" ${x.id === t ? 'selected' : ''}>${x.nombre}</option>`).join('')}</select></label>
+    <div class="par">${campo('fecha', 'Fecha', 'date', s?.fecha || L.hoy(), `required max="${L.hoy()}"`)}${campo('km', 'Kilometraje', 'number', s?.km ?? m.km, `${ENTERO} required`)}</div><div class="par">${campo('costo', 'Costo', 'number', s?.costo, ENTERO)}${campo('taller', 'Taller', 'text', s?.taller, 'maxlength="40"')}</div>${campo('nota', 'Nota', 'text', s?.nota, 'maxlength="120" placeholder="Marca del aceite o repuesto"')}
+    <div class="par">${campo('cadaKm', 'Repetir cada (km)', 'number', regla.km, ENTERO)}${campo('cadaMeses', 'O cada (meses)', 'number', regla.meses, ENTERO)}</div><small>Pon los valores del manual de tu moto. Con 0 no se usa.</small><button class="b">Guardar</button></form>${s ? '' : '<div class="bs"><button class="b s" data-a="solo-intervalo">Guardar solo el intervalo</button></div>'}`,
+  s && (() => { m.servicios = m.servicios.filter((x) => x !== s); }));
+}
+function hojaDoc(id) {
+  const m = moto(); const ano = L.hoy().slice(0, 4);
+  if (id === 'impuesto') {
+    if (L.pagaImpuesto(m) === false) return abrir('Impuesto vehicular', `<p>Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan impuesto vehicular.</p>`);
+    return abrir('Impuesto vehicular', `<form data-f="doc" data-id="impuesto">${campo('fecha', `Fecha límite en ${ano}`, 'date', m.docs.impuesto, '', 'La publica la Secretaría de Hacienda del departamento donde está matriculada.')}${casilla('pagado', `Ya pagué el de ${ano}`, String(m.docs.impuestoPagado) === ano)}<button class="b">Guardar</button></form>`);
+  }
+  const [nombre, valor, ayuda] = {
+    soat: ['SOAT', m.docs.soat, 'Está en la póliza. Dura un año.'],
+    tecno: ['Tecnomecánica', m.docs.tecno, 'Las motos la hacen por primera vez a los 2 años de la matrícula y luego cada año. Si aún no la has hecho, deja la fecha vacía.'],
+    licencia: ['Licencia de conducción', estado.piloto.licencia, 'Está en la licencia, en la categoría A1 o A2.'],
+  }[id];
+  abrir(nombre, `<form data-f="doc" data-id="${id}">${campo('fecha', 'Fecha de vencimiento', 'date', valor, '', ayuda)}<button class="b">Guardar</button></form>`);
+}
+function hojaCasco(c) {
+  abrir(c ? 'Editar casco' : 'Tu casco', `<form data-f="casco" data-id="${e(c?.id || '')}"><div class="par">${campo('marca', 'Marca', 'text', c?.marca, 'required maxlength="24"')}${campo('referencia', 'Referencia', 'text', c?.referencia, 'maxlength="30"')}</div>
+    <label for="norma">Norma que dice la etiqueta<select id="norma" name="norma">${[['ece', 'ECE 22.05 o 22.06'], ['dot', 'DOT FMVSS 218'], ['ntc', 'NTC 4533'], ['ninguna', 'Ninguna de estas']].map(([k, t]) => `<option value="${k}" ${c?.norma === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${campo('codigo', 'Registro o código', 'text', c?.codigo, 'maxlength="40" autocapitalize="characters" placeholder="E9 051234/P-56789"', 'En ECE está en la etiqueta cosida a la correa. En los otros, usa el número de certificado o lote.')}
+    ${campo('fabricacion', 'Fecha de fabricación', 'date', c?.fabricacion, `max="${L.hoy()}"`, 'Si solo dice mes y año, pon el día 1.')}<div>${L.ETIQUETA.map(([k, t]) => casilla(`et_${k}`, t, c?.etiqueta?.[k])).join('')}${casilla('golpe', 'Ha recibido un golpe fuerte', c?.golpe)}</div><button class="b">Revisar casco</button></form>`,
+  c && (() => { estado.cascos = estado.cascos.filter((x) => x !== c); }));
+}
+function hojaTanqueo(t) {
+  const m = moto();
+  abrir(t ? 'Editar tanqueo' : 'Anotar tanqueo', `<form data-f="tanqueo" data-id="${e(t?.id || '')}"><div class="par">${campo('fecha', 'Fecha', 'date', t?.fecha || L.hoy(), `required max="${L.hoy()}"`)}${campo('km', 'Kilometraje', 'number', t?.km ?? m.km, `${ENTERO} required`)}</div><div class="par">${campo('galones', 'Galones', 'number', t?.galones, 'required inputmode="decimal" min="0.01" step="any"')}${campo('valor', 'Valor pagado', 'number', t?.valor, `${ENTERO} required`)}</div><button class="b">Guardar</button></form>`,
+  t && (() => { m.tanqueadas = m.tanqueadas.filter((x) => x !== t); }));
+}
+function hojaImpuesto() {
+  const m = moto();
+  abrir('Calcular impuesto', `<form data-f="impuesto">${campo('avaluo', 'Avalúo de la moto este año', 'number', m.avaluo, `${ENTERO} required`, 'Lo publica el Ministerio de Transporte cada año. En una moto nueva es el valor de la factura.')}<button class="b">Calcular</button></form><div id="res"></div>`);
+}
+
+const poner = (lista, id, datos) => { const x = lista.find((y) => y.id === id); if (x) Object.assign(x, datos); else lista.push({ id: nuevoId(), ...datos }); };
+const subirKm = (m, km, dia) => { if (km > m.km) { m.km = km; m.kmFecha = dia; } };
+function guardarIntervalo(m, d) {
+  m.intervalos[d.tipo] = { km: Number(d.cadaKm) || 0, meses: Number(d.cadaMeses) || 0 };
+}
+const FORMULARIOS = {
+  moto(d, id) {
+    const datos = { marca: d.marca.trim(), linea: d.linea.trim(), placa: d.placa.toUpperCase().replace(/[^A-Z0-9]/g, ''), cc: Number(d.cc) || 0, electrica: !!d.electrica, matricula: d.matricula, km: Number(d.km) };
+    if (!datos.electrica && !datos.cc) return decir('Falta el cilindraje. Sirve para saber si pagas impuesto.');
+    const m = estado.motos.find((x) => x.id === id);
+    if (m) { if (m.km !== datos.km) datos.kmFecha = L.hoy(); Object.assign(m, datos); }
+    else { const nueva = { id: nuevoId(), servicios: [], tanqueadas: [], docs: {}, intervalos: {}, kmFecha: L.hoy(), ...datos }; estado.motos.push(nueva); estado.actual = nueva.id; navigator.storage?.persist?.().catch(() => {}); location.hash = 'inicio'; }
+    return 'Moto guardada';
+  },
+  km(d) {
+    const m = moto(); const km = Number(d.km);
+    if (km < m.km && !d.corregir) return decir(`Es menos que ${n(m.km)} km. Marca la casilla si estás corrigiendo.`);
+    m.km = km; m.kmFecha = L.hoy(); return 'Kilometraje actualizado';
+  },
+  servicio(d, id) {
+    const m = moto();
+    poner(m.servicios, id, { tipo: d.tipo, fecha: d.fecha, km: Number(d.km), costo: Number(d.costo) || 0, taller: d.taller.trim(), nota: d.nota.trim() });
+    guardarIntervalo(m, d); subirKm(m, Number(d.km), d.fecha); return 'Mantenimiento guardado';
+  },
+  doc(d, id) {
+    if (id === 'licencia') estado.piloto.licencia = d.fecha;
+    else moto().docs[id] = d.fecha;
+    if (id === 'impuesto') moto().docs.impuestoPagado = d.pagado ? L.hoy().slice(0, 4) : '';
+    return 'Fecha guardada';
+  },
+  casco(d, id) {
+    poner(estado.cascos, id, { marca: d.marca.trim(), referencia: d.referencia.trim(), norma: d.norma, codigo: d.codigo.trim(), fabricacion: d.fabricacion, golpe: !!d.golpe, etiqueta: Object.fromEntries(L.ETIQUETA.map(([k]) => [k, !!d[`et_${k}`]])) });
+    location.hash = 'casco'; return 'Casco guardado';
+  },
+  tanqueo(d, id) {
+    const m = moto(); poner(m.tanqueadas, id, { fecha: d.fecha, km: Number(d.km), galones: Number(d.galones), valor: Number(d.valor) }); subirKm(m, Number(d.km), d.fecha); return 'Tanqueo guardado';
+  },
+  viaje(d) {
+    if (d.regreso < d.salida) return decir('El regreso no puede ser antes de la salida.');
+    estado.viaje = { listo: estado.viaje?.listo || {}, destino: d.destino.trim(), salida: d.salida, regreso: d.regreso, km: Number(d.km) || 0 }; return 'Viaje revisado';
+  },
+  impuesto(d) {
+    moto().avaluo = Number(d.avaluo); guardar();
+    $('#res').innerHTML = `<div class="caja"><div class="num">${pesos(L.calcularImpuesto(d.avaluo))}</div><p>Es el 1,5 % del avalúo, la tarifa para motos de más de 125 c.c. No incluye descuentos por pronto pago, sanciones ni otros cobros locales.</p></div>`;
+  },
+};
+
+// ---------- Acciones ----------
+const ACCIONES = {
+  cerrar,
+  moto: (id) => hojaMoto(id === '1' ? moto() : estado.motos.find((m) => m.id === id)),
+  km: () => abrir('Kilometraje', `<form data-f="km">${campo('km', '¿Cuánto marca el tablero?', 'number', moto().km, `${ENTERO} required`)}${casilla('corregir', 'Estoy corrigiendo un error', false)}<button class="b">Guardar</button></form>`),
+  servicio: (id) => hojaServicio(id),
+  'ver-servicio': (id) => hojaServicio(null, moto().servicios.find((s) => s.id === id)),
+  'solo-intervalo'() { guardarIntervalo(moto(), Object.fromEntries(new FormData($('#hoja form')))); cerrar(); guardar(); decir('Intervalo guardado'); },
+  doc: hojaDoc,
+  casco: (id) => { const c = estado.cascos.find((x) => x.id === id); if (id === 'casco' && estado.cascos.length) location.hash = 'casco'; else hojaCasco(c); },
+  tanqueo: (id) => hojaTanqueo(moto().tanqueadas.find((t) => t.id === id)),
+  impuesto: hojaImpuesto,
+  'editar-viaje': () => abrir('Cambiar viaje', formViaje(estado.viaje)),
+  'fin-viaje'() { const v = estado.viaje; estado.viaje = null; guardar(); decir(`Viaje a ${v.destino} terminado`); },
+  borrar() {
+    const b = $('#hoja [data-a=borrar]');
+    if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = 'Toca otra vez para eliminar'; return; }
+    borrarPendiente?.(); cerrar(); guardar(); decir('Eliminado');
+  },
+  async 'copiar-placa'() { try { await navigator.clipboard.writeText(moto().placa); decir('Placa copiada'); } catch { decir(`Tu placa es ${moto().placa}`); } },
+  simit() { moto().simit = L.hoy(); setTimeout(guardar, 300); },
+  ejemplo() { estado = ejemplo(); location.hash = 'inicio'; guardar(); },
+  'borrar-ejemplo'() { estado = vacio(); guardar(); hojaMoto(); },
+  exportar() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(estado, null, 1)], { type: 'application/json' }));
+    a.download = `mi-moto-${L.hoy()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); decir('Copia guardada en Descargas');
+  },
+  importar() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
+    i.onchange = async () => {
+      try { const d = normalizar(JSON.parse(await i.files[0].text())); abrir('Recuperar copia', `<p>La copia tiene ${d.motos.length} ${d.motos.length === 1 ? 'moto' : 'motos'}. Reemplaza lo que hay ahora en la app.</p><div class="bs"><button class="b" id="si-importar">Reemplazar</button></div>`); $('#si-importar').onclick = () => { estado = d; cerrar(); guardar(); decir('Copia recuperada'); }; } catch { decir('Ese archivo no es una copia de esta app.'); }
+    };
+    i.click();
+  },
+  async 'activar-avisos'() {
+    const p = await Notification.requestPermission();
+    estado.ajustes.avisos = p === 'granted'; guardar();
+    decir(p === 'granted' ? 'Avisos activados' : 'No diste permiso para los avisos.');
+  },
+  'apagar-avisos'() { estado.ajustes.avisos = false; guardar(); },
+  async 'probar-aviso'() { const r = await navigator.serviceWorker.ready; r.showNotification('Así se ve un aviso', { body: 'Te llegará antes de cada vencimiento.', icon: 'iconos/icono-192.png', tag: 'prueba' }); },
+  async instalar() { instalar.prompt(); await instalar.userChoice; instalar = null; pintar(); },
+  async 'buscar-version'() {
+    decir('Buscando…');
+    try { const h = await leerVersiones(); await registro?.update(); decir(mayor(h.version, VERSION) ? `Hay una versión nueva: ${h.version}` : 'Ya tienes la última versión.'); } catch { decir('No pude buscar. Revisa tu conexión.'); }
+  },
+  actualizar() {
+    const b = $('#nueva .b'); b.textContent = 'Actualizando…'; b.disabled = true;
+    actualizando = true;
+    if (registro?.waiting) registro.waiting.postMessage('actualizar'); else location.reload();
+  },
+};
+
+function ejemplo() {
+  const h = L.hoy(); const d = (x) => L.sumarDias(h, x);
+  return normalizar({ ...vacio(), ejemplo: true, actual: 'ej', piloto: { licencia: d(1400) }, motos: [{ id: 'ej', marca: 'Yamaha', linea: 'FZ 25', placa: 'ABC12D', cc: 249, matricula: d(-900), km: 18450, kmFecha: h, docs: { soat: d(12), tecno: d(205) }, intervalos: {},
+    servicios: [{ id: 'a', tipo: 'aceite', fecha: d(-70), km: 15700, costo: 62000, taller: 'Taller del barrio', nota: '20W-50' }, { id: 'b', tipo: 'pastillas_del', fecha: d(-240), km: 11200, costo: 48000 }, { id: 'c', tipo: 'cadena', fecha: d(-9), km: 18200, costo: 0 }, { id: 'd', tipo: 'llanta_tras', fecha: d(-240), km: 11200, costo: 285000 }],
+    tanqueadas: [{ id: 't1', fecha: d(-20), km: 17820, galones: 2.8, valor: 45000 }, { id: 't2', fecha: d(-11), km: 18120, galones: 2.9, valor: 46500 }, { id: 't3', fecha: d(-2), km: 18410, galones: 2.7, valor: 43500 }] }],
+    cascos: [{ id: 'k', marca: 'Casco', referencia: 'integral', norma: 'ece', codigo: 'E9 051234/P-56789', fabricacion: d(-700), etiqueta: { norma: true, fabricante: true, pais: true, talla: true, lote: true } }],
+    viaje: { destino: 'Villa de Leyva', salida: d(5), regreso: d(8), km: 360, listo: { 0: true, 1: true } } });
+}
+
+// ---------- Pintar ----------
+const MENU = [['inicio', 'Inicio'], ['taller', 'Taller'], ['papeles', 'Papeles'], ['viaje', 'Viaje'], ['mas', 'Más']];
+let rutaPintada;
+function pintar() {
+  const m = moto();
+  const pedida = location.hash.slice(1);
+  const ruta = !m ? 'bienvenida' : Object.hasOwn(VISTAS, pedida) && pedida !== 'bienvenida' ? pedida : 'inicio';
+  $('#vista').innerHTML = VISTAS[ruta](m);
+  $('#menu').hidden = !m;
+  const activa = MENU.some(([k]) => k === ruta) ? ruta : 'mas';
+  $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" ${k === activa ? 'aria-current="page"' : ''}>${ic(k)}${t}</a>`).join('');
+  if (rutaPintada !== ruta) { scrollTo(0, 0); rutaPintada = ruta; }
+  if (ruta === 'versiones') pintarHistorial();
+}
+async function pintarHistorial() {
+  let html;
+  try {
+    const h = await leerVersiones();
+    html = h.historial.map((v) => `<h2>${e(v.version)}${v.version === VERSION ? ', la que tienes' : ''}</h2><small>${fecha(v.fecha)}</small><ul class="v">${v.cambios.map((c) => `<li>${e(c)}</li>`).join('')}</ul>`).join('');
+  } catch { html = '<p class="sub" style="margin-top:16px">Conéctate a internet para ver el historial.</p>'; }
+  if ($('#historial')) $('#historial').innerHTML = html;
+}
+
+document.addEventListener('click', (ev) => {
+  if (ev.target === $('#hoja')) return cerrar();
+  const b = ev.target.closest('[data-a]');
+  if (b) ACCIONES[b.dataset.a]?.(b.dataset.id);
+});
+document.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const r = FORMULARIOS[f.dataset.f](Object.fromEntries(new FormData(f)), f.dataset.id);
+  if (r) { cerrar(); guardar(); decir(r); }
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.id === 'cambiar') { estado.actual = t.value; guardar(); }
+  if (t.dataset.equipo) { (estado.viaje.listo ||= {})[t.dataset.equipo] = t.checked; guardar(); $(`#${t.id}`)?.focus(); }
+  if (t.id === 'tipo') { const x = L.mantenimiento(moto()).find((s) => s.id === t.value).regla; $('#cadaKm').value = x.km; $('#cadaMeses').value = x.meses; }
+});
+addEventListener('hashchange', () => { cerrar(); pintar(); });
+
+// ---------- Instalación, avisos y versiones ----------
+let instalar = null, registro = null, actualizando = false;
+addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); instalar = ev; if (location.hash === '#versiones') pintar(); });
+
+const mayor = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+async function leerVersiones() { const r = await fetch('version.json', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function mostrarNueva() {
+  let v = ''; try { v = (await leerVersiones()).version; } catch { /* sin internet se muestra sin número */ }
+  $('#nueva').innerHTML = `<div><b>Nueva versión ${e(v)}</b><button class="b" data-a="actualizar">Actualizar</button></div>`;
+  $('#nueva').hidden = false;
+}
+async function sincronizarAvisos() {
+  if (!registro || !('caches' in window)) return;
+  try {
+    const c = await caches.open('moto-datos');
+    await c.put('fechas', new Response(JSON.stringify({ activos: !!estado.ajustes.avisos && !estado.ejemplo, lista: L.fechasParaAvisar(estado) })));
+    if (!estado.ajustes.avisos) return;
+    const r = await navigator.serviceWorker.ready;
+    r.active.postMessage('revisar');
+    await r.periodicSync?.register('vencimientos', { minInterval: 12 * 36e5 });
+  } catch { /* La revisión en segundo plano solo existe con la app instalada. */ }
+}
+async function iniciar() {
+  pintar();
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    registro = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    if (registro.waiting && navigator.serviceWorker.controller) mostrarNueva();
+    registro.addEventListener('updatefound', () => {
+      const nuevo = registro.installing;
+      nuevo?.addEventListener('statechange', () => { if (nuevo.state === 'installed' && navigator.serviceWorker.controller) mostrarNueva(); });
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) location.reload(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { registro.update().catch(() => {}); sincronizarAvisos(); if (!$('#hoja').open && !document.activeElement?.matches('input,select')) pintar(); } });
+    sincronizarAvisos();
+  } catch { /* La app funciona igual, solo que sin modo sin conexión. */ }
+}
+iniciar();
