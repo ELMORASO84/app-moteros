@@ -79,3 +79,10 @@ test('rescata lo que se escribió encima del ejemplo', () => {
   const intacto = ej({ servicios: [{ id: 'a', km: 15700 }] });
   assert.equal(L.rescatarDelEjemplo(intacto), intacto);
 });
+test('técnico-mecánica sin fecha en moto vieja: pide el dato, no la da por vencida', () => {
+  const t = (m) => L.documentos(M(m), {}, H).find((d) => d.id === 'tecno');
+  assert.deepEqual([t({ matricula: '2020-01-01' }).nivel, t({ matricula: '2020-01-01' }).fecha], ['ojo', null]);
+  assert.equal(t({ matricula: '2020-01-01', docs: { tecno: '2026-01-01' } }).nivel, 'mal');
+  assert.equal(t({ matricula: '2025-06-01' }).fecha, '2027-06-01');
+  assert.equal(L.revisarViaje({ salida: H, regreso: H }, M({ matricula: '2020-01-01' }), {}, [], H).puntos.find((p) => p.id === 'tecno').nivel, 'mal');
+});

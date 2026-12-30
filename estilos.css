@@ -29,6 +29,8 @@ header.t p{opacity:.9;margin-top:6px;max-width:48ch}
 .km b{font:700 34px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .km i{font-style:normal;background:var(--placa);color:#11152b;font-weight:700;padding:9px 14px;border-radius:8px}
 
+.ficha{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;margin-top:14px;padding:14px 16px;border:0;border-radius:14px;background:var(--panel);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ficha small,.ficha b{display:block}.ficha b{font:700 21px/1.15 "Barlow Condensed",sans-serif}.ficha .falta{color:var(--enlace)}
 .fila{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .lista{display:grid;margin:0;padding:0;list-style:none}
 .item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;min-height:60px;padding:11px 0;border:0;border-bottom:1px solid var(--linea);background:none;color:inherit;font:inherit;text-align:left;text-decoration:none}

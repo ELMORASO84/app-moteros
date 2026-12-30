@@ -2,7 +2,7 @@ import * as L from './logica.js';
 import { dibujo } from './moto.js';
 import * as R from './respaldo.js';
 
-const VERSION = '1.3.3';
+const VERSION = '1.4.0';
 const CLAVE = 'mi-moto-al-dia';
 const $ = (s, r = document) => r.querySelector(s);
 const e = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -92,6 +92,15 @@ const fila = (nivel, titulo, texto, derecha, datos, extra = '') =>
 const cabeza = (t, p = '') => `<header class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</header>`;
 const enlace = (icono, titulo, texto, ruta) => `<li><a class="item" href="#${ruta}">${ic(icono)}<span><strong>${titulo}</strong><small>${texto}</small></span><span>Abrir</span></a></li>`;
 
+// Las usan Inicio y Papeles.
+const filasPapeles = (m) => L.documentos(m, estado.piloto).map((d) => {
+  const num = (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}Numero`];
+  const abajo = [d.id === 'impuesto' ? '' : num ? `N.º ${num}` : 'Falta el número', d.nota].filter(Boolean).join('. ');
+  const derecha = d.fecha ? fecha(d.fecha) : d.nivel !== 'bien' ? 'Ingresar' : '';
+  return fila(d.nivel, d.nombre, d.texto, derecha, `data-a="doc" data-id="${d.id}"`, abajo ? `<small class="abajo">${e(abajo)}</small>` : '');
+}).join('');
+const ficha = (m) => `<button class="ficha" data-a="moto" data-id="1" aria-label="Editar datos de la moto">${[['Modelo', m.modelo], ['Matrícula', fecha(m.matricula)], ['Cilindraje', m.electrica ? 'Eléctrica' : m.cc ? `${n(m.cc)} c.c.` : '']].map(([k, v]) => `<span><small>${k}</small><b class="${v ? '' : 'falta'}">${e(v || 'Agregar')}</b></span>`).join('')}</button>`;
+
 // ---------- Pantallas ----------
 const VISTAS = {
   bienvenida: () => `<section class="portada"><h1>Tu moto al día, sin sorpresas</h1>${dibujo('')}</section>
@@ -99,21 +108,19 @@ const VISTAS = {
     ${tarjetaInstalar()}<div class="bs"><button class="b" data-a="moto">Agregar mi moto</button><button class="b s" data-a="ejemplo">Ver con datos de ejemplo</button><a class="b s" href="#copia">Recuperar una copia</a></div></div>`,
 
   inicio(m) {
-    const docs = L.documentos(m, estado.piloto).map((d) => ({ ...d, peso: d.nivel === 'mal' ? 1000 - d.dias : d.nivel === 'ojo' ? 500 - d.dias : d.nivel === 'nada' ? 100 : 0, a: `data-a="doc" data-id="${d.id}"` }));
-    const mant = L.mantenimiento(m).filter((s) => s.nivel !== 'nada').map((s) => ({ ...s, peso: s.nivel === 'mal' ? 900 : s.nivel === 'ojo' ? 400 : s.uso, a: `data-a="servicio" data-id="${s.id}"` }));
-    const todo = [...docs, ...mant].sort((a, b) => b.peso - a.peso);
-    const urgentes = todo.filter((x) => x.nivel === 'mal' || x.nivel === 'ojo');
-    // SOAT, técnico-mecánica y licencia siempre salen en Inicio: arriba si urgen, o aquí.
-    const papeles = docs.filter((d) => !urgentes.includes(d) && (d.id !== 'impuesto' || d.nivel === 'nada'));
-    const resto = mant.filter((s) => s.nivel === 'bien').sort((a, b) => b.uso - a.uso).slice(0, 3);
+    const mant = L.mantenimiento(m).filter((x) => x.nivel !== 'nada').sort((a, b) => b.uso - a.uso).map((x) => ({ ...x, a: `data-a="servicio" data-id="${x.id}"` }));
+    const urgentes = mant.filter((x) => x.nivel !== 'bien');
+    const resto = mant.filter((x) => x.nivel === 'bien').slice(0, 3);
     const f = (x) => fila(x.nivel, x.nombre, x.texto, x.fecha ? fecha(x.fecha) : '', x.a);
     return `<section class="portada"><div class="fila"><h1>${e(m.marca)} ${e(m.linea)}</h1>${estado.motos.length > 1 ? `<select id="cambiar" aria-label="Cambiar de moto">${estado.motos.map((x) => `<option value="${e(x.id)}" ${x === m ? 'selected' : ''}>${e(x.placa || x.marca)}</option>`).join('')}</select>` : ''}</div>${dibujo(e(m.placa))}</section>
       <button class="km" data-a="km"><span><b>${n(m.km)} km</b><br>${m.kmFecha ? `Al ${fecha(m.kmFecha)}` : ''}</span><i>Actualizar</i></button>
       <div class="c">${sinGuardar ? '<p class="caja mal">Este navegador no deja guardar los datos aquí. Lo que escribas se pierde al cerrar.</p>' : ''}${estado.ejemplo ? '<div class="caja"><p>Estás viendo datos de ejemplo.</p><button class="b" data-a="borrar-ejemplo">Empezar con mi moto</button></div>' : ''}
-      ${tarjetaInstalar()}<h2>${urgentes.length ? 'Atiende primero' : 'Nada urgente por ahora'}</h2>${urgentes.length ? `<ul class="lista">${urgentes.map(f).join('')}</ul>` : '<p class="sub">Actualiza el kilometraje cada semana para que los cálculos sean buenos.</p>'}
-      ${papeles.length ? `<h2>Papeles</h2><ul class="lista">${papeles.map(f).join('')}</ul>` : ''}
-      ${resto.length ? `<h2>Próximos mantenimientos</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
-      <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button><a class="b s" href="#reten">Mostrar papeles en un retén</a></div>${tarjetaAvisos()}</div>`;
+      ${ficha(m)}
+      <h2>Papeles</h2><ul class="lista">${filasPapeles(m)}</ul>
+      <div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div>
+      ${tarjetaInstalar()}${urgentes.length ? `<h2>Mantenimiento por hacer</h2><ul class="lista">${urgentes.map(f).join('')}</ul>` : ''}
+      ${!mant.length ? '<h2>Mantenimiento</h2><p class="sub">Anota el último cambio de aceite y la app te dice cuándo toca el próximo.</p>' : ''}${resto.length ? `<h2>Próximos mantenimientos</h2><ul class="lista">${resto.map(f).join('')}</ul>` : ''}
+      <div class="bs"><button class="b" data-a="servicio">Anotar mantenimiento</button><button class="b s" data-a="tanqueo">Anotar tanqueo</button></div>${tarjetaAvisos()}</div>`;
   },
 
   taller(m) {
@@ -123,7 +130,7 @@ const VISTAS = {
   },
 
   papeles(m) {
-    return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${L.documentos(m, estado.piloto).map((d) => { const num = d.id === 'impuesto' ? '' : (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}Numero`]; const abajo = [d.id === 'impuesto' ? '' : num ? `N.º ${num}` : 'Falta el número', d.nota].filter(Boolean).join('. '); return fila(d.nivel, d.nombre, d.texto, d.fecha ? fecha(d.fecha) : 'Ingresar', `data-a="doc" data-id="${d.id}"`, abajo ? `<small class="abajo">${e(abajo)}</small>` : ''); }).join('')}</ul>
+    return `${cabeza('Papeles', 'Escribe el número y cuándo vence cada uno.')}<div class="c"><div class="bs"><a class="b a" href="#reten">Mostrar en un retén</a></div><ul class="lista">${filasPapeles(m)}</ul>
       ${tarjetaAvisos()}
       <div class="caja"><h3>¿No sabes las fechas?</h3><p>Consulta tu moto en el RUNT. Pide la placa y el documento del propietario.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b s" href="${ENLACES.runt}" data-salir="runt" target="_blank" rel="noopener">Consultar mi moto en RUNT</a></div>
       <div class="caja"><h3>Impuesto vehicular</h3><p>${L.pagaImpuesto(m) === false ? `Tu moto tiene ${n(m.cc)} c.c. Las de hasta 125 c.c. no pagan este impuesto. Algunas ciudades cobran aparte la semaforización.` : L.pagaImpuesto(m) ? `Tu moto tiene ${n(m.cc)} c.c., así que sí paga cada año.` : 'Para motos eléctricas la regla es distinta. Confírmala con tu Secretaría de Hacienda.'}</p>${L.pagaImpuesto(m) ? '<button class="b s" data-a="impuesto">Calcular cuánto pago</button>' : ''}</div></div>`;
@@ -133,7 +140,7 @@ const VISTAS = {
     const docs = L.documentos(m, estado.piloto).filter((d) => d.id !== 'impuesto');
     const dato = (d, k) => (d.id === 'licencia' ? estado.piloto : m.docs)[`${d.id}${k}`];
     const nombres = { soat: 'Póliza', tecno: 'Certificado', licencia: 'Número' };
-    return `${cabeza('Mis papeles')}<div class="c"><div class="caja"><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span><span>${e(m.marca)} ${e(m.linea)}</span></div></div>
+    return `${cabeza('Mis papeles')}<div class="c"><div class="caja"><div class="fila"><span class="placa">${e(m.placa || 'Sin placa')}</span><span>${e(m.marca)} ${e(m.linea)} ${e(m.modelo)}</span></div>${m.matricula ? `<small>Matriculada el ${fecha(m.matricula)}</small>` : ''}</div>
       ${docs.map((d) => `<div class="caja"><div class="fila"><h3>${d.nombre}</h3>${ic(d.nivel, d.nivel)}</div>${dato(d, 'Numero') ? `<div><small>${nombres[d.id]}</small><div class="num largo">${e(dato(d, 'Numero'))}</div></div>` : ''}${dato(d, 'Otro') ? `<p>${d.id === 'licencia' ? 'Categoría ' : ''}${e(dato(d, 'Otro'))}</p>` : ''}<p class="${d.nivel}"><b>${d.fecha ? `${d.texto}, ${fecha(d.fecha)}` : 'Falta la fecha de vencimiento'}</b></p><div class="bs">${dato(d, 'Numero') ? `<button class="b s" data-a="copiar-numero" data-id="${d.id}">Copiar número</button>` : ''}<button class="b s" data-a="doc" data-id="${d.id}">${dato(d, 'Numero') ? 'Editar' : 'Ingresar número'}</button></div></div>`).join('')}
       <div class="caja"><h3>Esto es una ayuda, no el documento</h3><p>Para que valga en el celular, el agente debe verlo en el RUNT en línea. Para el SOAT también sirve el PDF original de la aseguradora. Una foto o un número anotado no bastan.</p>${m.placa ? '<button class="b s" data-a="copiar-placa">Copiar placa</button>' : ''}<a class="b" href="${ENLACES.runt}" data-salir="runt" target="_blank" rel="noopener">Consultar mi moto en RUNT</a><a class="b s" href="${ENLACES.runtInicio}" data-salir="runtInicio" target="_blank" rel="noopener">Licencia: página principal del RUNT</a><small>En carretera puede no haber señal: lleva los documentos físicos.</small></div></div>`;
   },
@@ -284,7 +291,7 @@ function hojaSalir(k) {
 function hojaMoto(m) {
   abrir(m ? 'Editar moto' : 'Tu moto', `<form data-f="moto" data-id="${e(m?.id || '')}"><div class="par">${campo('marca', 'Marca', 'text', m?.marca, 'required maxlength="24" placeholder="Yamaha"')}${campo('linea', 'Línea', 'text', m?.linea, 'maxlength="24" placeholder="FZ 25"')}</div>
     <div class="par">${campo('placa', 'Placa', 'text', m?.placa, 'maxlength="7" autocapitalize="characters" placeholder="ABC12D"')}${campo('cc', 'Cilindraje (c.c.)', 'number', m?.cc, `${ENTERO} max="3000" placeholder="150"`)}</div>${casilla('electrica', 'Es eléctrica', m?.electrica)}
-    ${campo('km', 'Kilometraje actual', 'number', m?.km, `${ENTERO} required`)}${campo('matricula', 'Fecha de matrícula', 'date', m?.matricula, `max="${L.hoy()}"`, 'Está en la tarjeta de propiedad. Sirve para saber cuándo toca la primera tecnomecánica.')}<button class="b">Guardar</button></form>`,
+    <div class="par">${campo('modelo', 'Modelo (año)', 'number', m?.modelo, `inputmode="numeric" min="1950" max="${new Date().getFullYear() + 2}" step="1" placeholder="2024"`)}${campo('km', 'Kilometraje', 'number', m?.km, `${ENTERO} required`)}</div>${campo('matricula', 'Fecha de matrícula', 'date', m?.matricula, `max="${L.hoy()}"`, 'Está en la tarjeta de propiedad. Sirve para saber cuándo toca la primera tecnomecánica.')}<button class="b">Guardar</button></form>`,
   m && (() => { estado.motos = estado.motos.filter((x) => x !== m); estado.actual = estado.motos[0]?.id ?? null; }));
 }
 function hojaServicio(tipo, s) {
@@ -333,7 +340,7 @@ function guardarIntervalo(m, d) {
 }
 const FORMULARIOS = {
   moto(d, id) {
-    const datos = { marca: d.marca.trim(), linea: d.linea.trim(), placa: d.placa.toUpperCase().replace(/[^A-Z0-9]/g, ''), cc: Number(d.cc) || 0, electrica: !!d.electrica, matricula: d.matricula, km: Number(d.km) };
+    const datos = { marca: d.marca.trim(), linea: d.linea.trim(), placa: d.placa.toUpperCase().replace(/[^A-Z0-9]/g, ''), cc: Number(d.cc) || 0, electrica: !!d.electrica, modelo: Number(d.modelo) || '', matricula: d.matricula, km: Number(d.km) };
     if (!datos.electrica && !datos.cc) return decir('Falta el cilindraje. Sirve para saber si pagas impuesto.');
     const m = estado.motos.find((x) => x.id === id);
     if (m) { if (m.km !== datos.km) datos.kmFecha = L.hoy(); Object.assign(m, datos); }
@@ -450,7 +457,7 @@ const ACCIONES = {
 
 function ejemplo() {
   const h = L.hoy(); const d = (x) => L.sumarDias(h, x);
-  return normalizar({ ...vacio(), ejemplo: true, actual: 'ej', piloto: { licencia: d(1400), licenciaNumero: 'EJEMPLO-003', licenciaOtro: 'A2' }, motos: [{ id: 'ej', marca: 'Yamaha', linea: 'FZ 25', placa: 'ABC12D', cc: 249, matricula: d(-900), km: 18450, kmFecha: h, docs: { soat: d(12), soatNumero: 'EJEMPLO-001', soatOtro: 'Aseguradora', tecno: d(205), tecnoNumero: 'EJEMPLO-002' }, intervalos: {},
+  return normalizar({ ...vacio(), ejemplo: true, actual: 'ej', piloto: { licencia: d(1400), licenciaNumero: 'EJEMPLO-003', licenciaOtro: 'A2' }, motos: [{ id: 'ej', marca: 'Yamaha', linea: 'FZ 25', placa: 'ABC12D', cc: 249, modelo: 2024, matricula: d(-900), km: 18450, kmFecha: h, docs: { soat: d(12), soatNumero: 'EJEMPLO-001', soatOtro: 'Aseguradora', tecno: d(205), tecnoNumero: 'EJEMPLO-002' }, intervalos: {},
     servicios: [{ id: 'a', tipo: 'aceite', fecha: d(-70), km: 15700, costo: 62000, taller: 'Taller del barrio', nota: '20W-50' }, { id: 'b', tipo: 'pastillas_del', fecha: d(-240), km: 11200, costo: 48000 }, { id: 'c', tipo: 'cadena', fecha: d(-9), km: 18200, costo: 0 }, { id: 'd', tipo: 'llanta_tras', fecha: d(-240), km: 11200, costo: 285000 }],
     tanqueadas: [{ id: 't1', fecha: d(-20), km: 17820, galones: 2.8, valor: 45000 }, { id: 't2', fecha: d(-11), km: 18120, galones: 2.9, valor: 46500 }, { id: 't3', fecha: d(-2), km: 18410, galones: 2.7, valor: 43500 }] }],
     cascos: [{ id: 'k', marca: 'Casco', referencia: 'integral', norma: 'ece', codigo: 'E9 051234/P-56789', fabricacion: d(-700), etiqueta: { norma: true, fabricante: true, pais: true, talla: true, lote: true } }],

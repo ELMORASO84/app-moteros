@@ -59,7 +59,9 @@ export function documentos(moto, piloto, dia = hoy()) {
   };
   agregar('soat', 'SOAT', moto.docs?.soat);
   const t = venceTecno(moto);
-  agregar('tecno', 'Revisión técnico-mecánica', t?.fecha, t?.primera ? 'Primera revisión: 2 años después de la matrícula' : '');
+  // Con más de 2 años de matrícula y sin fecha escrita no se sabe si ya la hizo: se pide el dato, no se da por vencida.
+  if (t?.primera && diasEntre(dia, t.fecha) < 0) lista.push({ id: 'tecno', nombre: 'Revisión técnico-mecánica', fecha: null, nivel: 'ojo', texto: 'Escribe cuándo vence', nota: 'Tu moto ya la necesita: tiene más de 2 años de matrícula' });
+  else agregar('tecno', 'Revisión técnico-mecánica', t?.fecha, t?.primera ? 'Primera revisión: 2 años después de la matrícula' : '');
   agregar('licencia', 'Licencia de conducción', piloto?.licencia);
 
   const ano = dia.slice(0, 4);
